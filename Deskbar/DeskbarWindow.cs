@@ -286,10 +286,28 @@ public sealed class DeskbarWindow : Window
     private static MenuItem CreateMenuItem(DeskbarMenuEntry entry)
     {
         var item = new MenuItem { Header = entry.Name };
-        if (entry.Children.Count > 0)
+        var icon = MenuIconProvider.GetIcon(entry);
+        if (icon is not null)
         {
-            foreach (var child in entry.Children)
-                item.Items.Add(CreateMenuItem(child));
+            item.Icon = new Image
+            {
+                Source = icon,
+                Width = 16,
+                Height = 16,
+                Stretch = Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        if (entry.IsFolder || entry.Children.Count > 0)
+        {
+            if (entry.Children.Count == 0)
+                item.Items.Add(new MenuItem { Header = "(Empty)", IsEnabled = false });
+            else
+            {
+                foreach (var child in entry.Children)
+                    item.Items.Add(CreateMenuItem(child));
+            }
         }
         else if (!string.IsNullOrWhiteSpace(entry.Path))
         {

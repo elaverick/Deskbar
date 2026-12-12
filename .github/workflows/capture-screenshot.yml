@@ -26,7 +26,7 @@ jobs:
             catch { Write-Warning "Could not launch $app for the roster sample: $($_.Exception.Message)" }
           }
           Start-Sleep -Seconds 5
-          $env:DESKBAR_CAPTURE_APPLICATIONS = "1"
+          $env:DESKBAR_CAPTURE_PREFERENCES = "1"
           $exe = Join-Path $PWD "Deskbar/bin/Release/net10.0-windows/Deskbar.exe"
           $process = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 21

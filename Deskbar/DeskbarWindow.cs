@@ -55,7 +55,7 @@ public sealed class DeskbarWindow : Window
 
         var workArea = SystemParameters.WorkArea;
         Left = workArea.Right - DeskbarWidth;
-        Top = workArea.Top;
+        Top = workArea.Top + 4;
 
         var outer = new Border
         {
@@ -104,7 +104,7 @@ public sealed class DeskbarWindow : Window
             // Re-evaluate placement after WPF has applied the monitor DPI.
             var area = SystemParameters.WorkArea;
             Left = area.Right - Width;
-            Top = area.Top;
+            Top = area.Top + 4;
         };
     }
 

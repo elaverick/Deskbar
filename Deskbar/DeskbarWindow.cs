@@ -19,7 +19,6 @@ public sealed class DeskbarWindow : AppBarWindow
 {
     private readonly ShellManager _shell;
     private readonly StackPanel _applicationPanel = new() { Orientation = Orientation.Vertical };
-    private readonly StackPanel _menuPanel = new() { Orientation = Orientation.Vertical };
     private readonly TextBlock _clock = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
     private readonly TextBlock _date = new() { FontSize = 10, TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -64,13 +63,11 @@ public sealed class DeskbarWindow : AppBarWindow
             Background = new SolidColorBrush(Color.FromRgb(218, 218, 218))
         });
 
-        BuildMenu();
         RefreshApplications();
-        shell.TasksService.Windows.CollectionChanged += OnWindowsChanged;
+        shell.Tasks.GroupedWindows.CollectionChanged += OnWindowsChanged;
         _timer.Tick += (_, _) => UpdateClock();
         _timer.Start();
         UpdateClock();
-        Closing += (_, _) => _timer.Stop();
     }
 
     private UIElement BuildHeader()
@@ -113,7 +110,6 @@ public sealed class DeskbarWindow : AppBarWindow
         _clock.Foreground = Brushes.White;
         _date.Foreground = Brushes.White;
 
-        // ManagedShell exposes native tray icon objects and their WPF ImageSource.
         var tray = new ItemsControl { Margin = new Thickness(0,5,0,0), ItemsSource = _shell.NotificationArea?.PinnedIcons };
         tray.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
         tray.ItemTemplate = new DataTemplate { VisualTree = TrayItemFactory() };
@@ -164,62 +160,31 @@ public sealed class DeskbarWindow : AppBarWindow
         return grip;
     }
 
-    private void BuildMenu()
-    {
-        AddMenuItem("About Deskbar", ShowAbout);
-        AddMenuItem("Find…", OpenSearch);
-        AddMenuItem("Show Replicants", () => MessageBox.Show(
-            "The BeOS Replicant protocol is specific to BeOS/Haiku and is not provided by Windows or ManagedShell.",
-            "Replicants", MessageBoxButton.OK, MessageBoxImage.Information));
-        AddSeparator();
-        AddMenuItem("Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
-        AddMenuItem("Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
-        AddSeparator();
-        AddMenuItem("Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)));
-        AddMenuItem("Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")));
-        AddSeparator();
-        AddMenuItem("Restart…", () => SystemAction("/r"));
-        AddMenuItem("Shut Down…", () => SystemAction("/s"));
-    }
-
-    private void AddMenuItem(string label, Action action)
-    {
-        var item = new Button
-        {
-            Content = label,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(8,5,8,5),
-            Margin = new Thickness(1),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = Brushes.Black
-        };
-        item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromRgb(60,100,160));
-        item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
-        item.Click += (_, _) => action();
-        _menuPanel.Children.Add(item);
-    }
-
-    private void AddSeparator() => _menuPanel.Children.Add(new Border
-    {
-        Height = 1, Margin = new Thickness(4,3,4,3), Background = Brushes.Gray
-    });
-
     private void ToggleMenu()
     {
-        // Use a native WPF ContextMenu so keyboard navigation and dismissal behave normally.
         var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
-        foreach (var element in _menuPanel.Children)
-        {
-            if (element is Button button)
-            {
-                var item = new MenuItem { Header = button.Content?.ToString() };
-                item.Click += (_, _) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                menu.Items.Add(item);
-            }
-            else menu.Items.Add(new Separator());
-        }
+        AddMenu(menu, "About Deskbar", ShowAbout);
+        AddMenu(menu, "Find…", OpenSearch);
+        AddMenu(menu, "Show Replicants", () => MessageBox.Show(
+            "The BeOS Replicant protocol is specific to BeOS/Haiku and is not provided by Windows or ManagedShell.",
+            "Replicants", MessageBoxButton.OK, MessageBoxImage.Information));
+        menu.Items.Add(new Separator());
+        AddMenu(menu, "Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
+        AddMenu(menu, "Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
+        menu.Items.Add(new Separator());
+        AddMenu(menu, "Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)));
+        AddMenu(menu, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")));
+        menu.Items.Add(new Separator());
+        AddMenu(menu, "Restart…", () => SystemAction("/r"));
+        AddMenu(menu, "Shut Down…", () => SystemAction("/s"));
         menu.IsOpen = true;
+    }
+
+    private static void AddMenu(ContextMenu menu, string title, Action action)
+    {
+        var item = new MenuItem { Header = title };
+        item.Click += (_, _) => action();
+        menu.Items.Add(item);
     }
 
     private void RefreshApplications()
@@ -330,7 +295,7 @@ public sealed class DeskbarWindow : AppBarWindow
         {
             _isDisposed = true;
             _timer.Stop();
-            _shell.TasksService.Windows.CollectionChanged -= OnWindowsChanged;
+            _shell.Tasks.GroupedWindows.CollectionChanged -= OnWindowsChanged;
         }
     }
 }

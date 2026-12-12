@@ -251,7 +251,7 @@ public sealed class DeskbarWindow : Window
     public void OpenMenuForCapture()
     {
         _menuPopup.HorizontalOffset = -MenuWidth;
-        _menuPopup.VerticalOffset = 22;
+        _menuPopup.VerticalOffset = -22;
         _menuPopup.IsOpen = true;
     }
 

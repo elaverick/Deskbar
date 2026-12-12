@@ -601,6 +601,12 @@ public sealed class DeskbarWindow : Window
         ShowConfiguredSubmenu("Applications", _menuConfiguration.Applications);
     }
 
+    public void OpenPreferencesMenuForCapture()
+    {
+        OpenMenuForCapture();
+        ShowConfiguredSubmenu("Preferences", BuildPreferencesMenu());
+    }
+
     private void RefreshApplications()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(RefreshApplications); return; }

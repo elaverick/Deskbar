@@ -253,7 +253,7 @@ public sealed class DeskbarWindow : Window
         AddSeparator(panel);
         AddMenuItem(panel, "Applications", () => ShowConfiguredSubmenu("Applications", _menuConfiguration.Applications), true, true);
         AddMenuItem(panel, "Demos", () => ShowConfiguredSubmenu("Demos", _menuConfiguration.Demos), true, true);
-        AddMenuItem(panel, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")), true, true);
+        AddMenuItem(panel, "Preferences", () => ShowConfiguredSubmenu("Preferences", BuildPreferencesMenu()), true, true);
 
         return new Border
         {
@@ -361,19 +361,203 @@ public sealed class DeskbarWindow : Window
         }
         else if (!string.IsNullOrWhiteSpace(entry.Path))
         {
-            item.Click += (_, _) =>
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo(entry.Path) { UseShellExecute = true });
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Could not open {entry.Name}.\\n\\n{ex.Message}", "Deskbar", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-            };
+            item.Click += (_, _) => LaunchPreference(entry);
         }
         return item;
+    }
+
+    private static void LaunchPreference(DeskbarMenuEntry entry)
+    {
+        try
+        {
+            if (entry.TargetType == "control-panel")
+            {
+                Process.Start(new ProcessStartInfo("control.exe", entry.Path!) { UseShellExecute = true });
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(entry.Path!) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not open {entry.Name}.\\n\\n{ex.Message}", "Deskbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static IReadOnlyList<DeskbarMenuEntry> BuildPreferencesMenu()
+    {
+        return new List<DeskbarMenuEntry>
+        {
+            new()
+            {
+                Name = "System Settings",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("System", "ms-settings:"),
+                    Settings("Display", "ms-settings:display"),
+                    Settings("Sound", "ms-settings:sound"),
+                    Settings("Notifications", "ms-settings:notifications"),
+                    Settings("Focus", "ms-settings:quiethours"),
+                    Settings("Power", "ms-settings:powersleep"),
+                    Settings("Storage", "ms-settings:storagesense"),
+                    Settings("Multitasking", "ms-settings:multitasking"),
+                    Settings("Clipboard", "ms-settings:clipboard"),
+                    Settings("Remote Desktop", "ms-settings:remotedesktop"),
+                    Settings("About", "ms-settings:about")
+                }
+            },
+            new()
+            {
+                Name = "Devices",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Bluetooth", "ms-settings:bluetooth"),
+                    Settings("Printers & scanners", "ms-settings:printers"),
+                    Settings("Mouse", "ms-settings:mousetouchpad"),
+                    Settings("Touchpad", "ms-settings:devices-touchpad"),
+                    Settings("Typing", "ms-settings:typing"),
+                    Settings("Pen & Windows Ink", "ms-settings:pen"),
+                    Settings("AutoPlay", "ms-settings:autoplay"),
+                    Settings("Cameras", "ms-settings:camera")
+                }
+            },
+            new()
+            {
+                Name = "Network",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Network status", "ms-settings:network-status"),
+                    Settings("Wi-Fi", "ms-settings:network-wifi"),
+                    Settings("Ethernet", "ms-settings:network-ethernet"),
+                    Settings("VPN", "ms-settings:network-vpn"),
+                    Settings("Proxy", "ms-settings:network-proxy"),
+                    Settings("Mobile hotspot", "ms-settings:network-mobilehotspot")
+                }
+            },
+            new()
+            {
+                Name = "Personalisation",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Background", "ms-settings:personalization-background"),
+                    Settings("Colours", "ms-settings:personalization-colors"),
+                    Settings("Lock screen", "ms-settings:lockscreen"),
+                    Settings("Themes", "ms-settings:themes"),
+                    Settings("Start", "ms-settings:personalization-start"),
+                    Settings("Taskbar", "ms-settings:taskbar"),
+                    Settings("Fonts", "ms-settings:fonts")
+                }
+            },
+            new()
+            {
+                Name = "Apps",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Installed apps", "ms-settings:appsfeatures"),
+                    Settings("Default apps", "ms-settings:defaultapps"),
+                    Settings("Startup apps", "ms-settings:startupapps"),
+                    Settings("Optional features", "ms-settings:optionalfeatures")
+                }
+            },
+            new()
+            {
+                Name = "Accounts",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Your info", "ms-settings:yourinfo"),
+                    Settings("Sign-in options", "ms-settings:signinoptions"),
+                    Settings("Other users", "ms-settings:otherusers"),
+                    Settings("Access work or school", "ms-settings:workplace"),
+                    Settings("Email & accounts", "ms-settings:emailandaccounts")
+                }
+            },
+            new()
+            {
+                Name = "Time & language",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Date & time", "ms-settings:dateandtime"),
+                    Settings("Language & region", "ms-settings:regionlanguage"),
+                    Settings("Typing", "ms-settings:typing")
+                }
+            },
+            new()
+            {
+                Name = "Privacy & security",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Privacy", "ms-settings:privacy"),
+                    Settings("Location", "ms-settings:privacy-location"),
+                    Settings("Camera", "ms-settings:privacy-webcam"),
+                    Settings("Microphone", "ms-settings:privacy-microphone"),
+                    Settings("Windows Security", "ms-settings:windowsdefender")
+                }
+            },
+            new()
+            {
+                Name = "Windows Update",
+                IsFolder = true,
+                Children = new List<DeskbarMenuEntry>
+                {
+                    Settings("Windows Update", "ms-settings:windowsupdate"),
+                    Settings("Update history", "ms-settings:windowsupdate-history"),
+                    Settings("Advanced options", "ms-settings:windowsupdate-options")
+                }
+            },
+            new()
+            {
+                Name = "Control Panel",
+                IsFolder = true,
+                Children = GetControlPanelEntries()
+            }
+        };
+    }
+
+    private static DeskbarMenuEntry Settings(string name, string uri) =>
+        new() { Name = name, Path = uri, TargetType = "settings" };
+
+    private static List<DeskbarMenuEntry> GetControlPanelEntries()
+    {
+        var applets = new (string Name, string File)[]
+        {
+            ("Add or Remove Programs", "appwiz.cpl"),
+            ("Date and Time", "timedate.cpl"),
+            ("Display", "desk.cpl"),
+            ("Fonts", "fonts.cpl"),
+            ("Internet Properties", "inetcpl.cpl"),
+            ("Keyboard", "main.cpl keyboard"),
+            ("Mouse", "main.cpl"),
+            ("Network Connections", "ncpa.cpl"),
+            ("Power Options", "powercfg.cpl"),
+            ("Programs and Features", "appwiz.cpl"),
+            ("Region", "intl.cpl"),
+            ("Sound", "mmsys.cpl"),
+            ("System Properties", "sysdm.cpl"),
+            ("Windows Firewall", "firewall.cpl"),
+            ("Windows Security and Maintenance", "wscui.cpl")
+        };
+
+        return applets
+            .Where(applet => File.Exists(Path.Combine(Environment.SystemDirectory, applet.File.Split(' ')[0])))
+            .Select(applet => new DeskbarMenuEntry
+            {
+                Name = applet.Name,
+                Path = applet.File,
+                TargetType = "control-panel"
+            })
+            .GroupBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     private static void AddSeparator(Panel panel)

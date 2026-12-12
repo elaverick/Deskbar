@@ -387,7 +387,7 @@ public sealed class DeskbarWindow : Window
 
     private static IReadOnlyList<DeskbarMenuEntry> BuildPreferencesMenu()
     {
-        return new List<DeskbarMenuEntry>
+        var entries = new List<DeskbarMenuEntry>
         {
             new()
             {
@@ -520,6 +520,11 @@ public sealed class DeskbarWindow : Window
                 Children = GetControlPanelEntries()
             }
         };
+
+        foreach (var category in entries.Where(entry => entry.IsFolder))
+            category.TargetType = "settings-category";
+
+        return entries;
     }
 
     private static DeskbarMenuEntry Settings(string name, string uri) =>

@@ -276,18 +276,22 @@ public sealed class DeskbarWindow : Window
             if (group is not CollectionViewGroup category) continue;
             var windows = category.Items.OfType<ApplicationWindow>().ToList();
             if (windows.Count == 0) continue;
-            var title = string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString();
+            var friendlyName = windows[0].WinFileDescription;
+            var title = !string.IsNullOrWhiteSpace(friendlyName) ? friendlyName :
+                (string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString());
             var row = new Grid { Height = 21, Background = Brushes.Transparent };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
-            var icon = new TextBlock
+            var icon = new Image
             {
-                Text = "▧",
-                FontSize = 13,
-                Foreground = new SolidColorBrush(Color.FromRgb(55, 55, 55)),
+                Width = 16,
+                Height = 16,
+                Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                DataContext = windows[0]
             };
+            icon.SetBinding(Image.SourceProperty, new Binding("Icon"));
             row.Children.Add(icon);
             var name = new TextBlock
             {
@@ -308,6 +312,7 @@ public sealed class DeskbarWindow : Window
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Child = row
             };
+            item.ToolTip = windows[0].WinFileName;
             item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromRgb(190, 205, 220));
             item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
             item.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowWindowMenu(item, windows); };

@@ -20,12 +20,47 @@ namespace Deskbar;
 internal static class MenuIconProvider
 {
     private const uint ShgfiIcon = 0x00000100;
+    private const uint ShgsiIcon = 0x00000100;
+    private const uint ShgsiSmallIcon = 0x00000001;
     private const uint ShgfiSmallIcon = 0x00000001;
     private const uint ShgfiUseFileAttributes = 0x00000010;
     private const uint FileAttributeDirectory = 0x00000010;
     private const uint IconSize = (16u << 16) | 32u;
 
     private static readonly Dictionary<string, ImageSource> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gets a native Windows Shell stock icon. SIID_NETWORKCONNECT (103) is
+    /// used as the fallback network indicator on Windows versions where the
+    /// network glyph is not exposed as a legacy notification icon.
+    /// </summary>
+    public static BitmapSource? GetStockIcon(uint iconId)
+    {
+        try
+        {
+            var info = new ShellStockIconInfo
+            {
+                Size = (uint)Marshal.SizeOf<ShellStockIconInfo>()
+            };
+
+            var result = SHGetStockIconInfo(iconId, ShgsiIcon | ShgsiSmallIcon, ref info);
+            if (result < 0 || info.Icon == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                return CreateBitmapSource(info.Icon);
+            }
+            finally
+            {
+                DestroyIcon(info.Icon);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public static ImageSource? GetIcon(DeskbarMenuEntry entry)
     {
@@ -259,6 +294,16 @@ internal static class MenuIconProvider
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShellStockIconInfo
+    {
+        public uint Size;
+        public IntPtr Icon;
+        public int SystemImageIndex;
+        public int IconIndex;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Path;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct ShellFileInfo
     {
         public IntPtr Icon;
@@ -275,6 +320,9 @@ internal static class MenuIconProvider
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetFileInfoW")]
     private static extern IntPtr SHGetFileInfo(string path, uint fileAttributes, ref ShellFileInfo fileInfo,
         uint fileInfoSize, uint flags);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetStockIconInfo", PreserveSig = true)]
+    private static extern int SHGetStockIconInfo(uint stockIconId, uint flags, ref ShellStockIconInfo iconInfo);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -24,7 +24,7 @@ namespace Deskbar;
 public sealed class DeskbarWindow : Window
 {
     private const double DeskbarWidth = 120;
-    private const double DeskbarHeight = 151;
+    private const double DeskbarHeight = 149;
     private const double MenuWidth = 148;
 
     private readonly ShellManager _shell;
@@ -138,15 +138,17 @@ public sealed class DeskbarWindow : Window
 
         var row = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(_clock, Dock.Right);
-        _clock.Margin = new Thickness(2, 0, 0, 0);
+        _clock.Margin = new Thickness(2, 6, 0, 0);
+        _clock.VerticalAlignment = VerticalAlignment.Top;
         _clock.Foreground = Brushes.Black;
         row.Children.Add(_clock);
 
         var tray = new ItemsControl
         {
             ItemsSource = _shell.NotificationArea?.PinnedIcons,
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Left
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 2, 0, 0)
         };
         var trayItems = new FrameworkElementFactory(typeof(StackPanel));
         trayItems.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
@@ -230,7 +232,7 @@ public sealed class DeskbarWindow : Window
     {
         panel.Children.Add(new Border
         {
-            Height = 5,
+            Height = 4,
             Margin = new Thickness(0, 1, 0, 1),
             BorderBrush = new SolidColorBrush(Color.FromRgb(145, 145, 145)),
             BorderThickness = new Thickness(0, 1, 0, 0)
@@ -243,7 +245,7 @@ public sealed class DeskbarWindow : Window
         else
         {
             _menuPopup.HorizontalOffset = -MenuWidth;
-            _menuPopup.VerticalOffset = -22;
+            _menuPopup.VerticalOffset = -17;
             _menuPopup.IsOpen = true;
         }
     }

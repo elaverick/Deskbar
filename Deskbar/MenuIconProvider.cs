@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
@@ -77,7 +78,7 @@ internal static class MenuIconProvider
         switch (entry.TargetType)
         {
             case "settings-category":
-                icon = GetSettingsCategoryIcon(entry.Name);
+                icon = GetSettingsCategoryIcon(entry.Name ?? string.Empty);
                 break;
             case "settings":
                 icon = GetSettingsPageIcon(entry.Path);

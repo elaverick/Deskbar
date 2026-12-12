@@ -135,22 +135,34 @@ public sealed class DeskbarWindow : Window
             Padding = new Thickness(3, 2, 4, 2)
         };
 
-        var row = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(_clock, Dock.Right);
-        _clock.Margin = new Thickness(2, 6, 0, 0);
+        // BeOS uses a compact two-row notification area with the clock held
+        // in its own right-hand column. A fixed-width WrapPanel prevents the
+        // icons from pushing the clock out or flowing unpredictably.
+        var row = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        _clock.Margin = new Thickness(0, 4, 2, 0);
+        _clock.Width = 43;
+        _clock.TextAlignment = TextAlignment.Right;
         _clock.VerticalAlignment = VerticalAlignment.Top;
+        _clock.HorizontalAlignment = HorizontalAlignment.Right;
         _clock.Foreground = Brushes.Black;
+        Grid.SetColumn(_clock, 1);
         row.Children.Add(_clock);
 
         var tray = new ItemsControl
         {
             ItemsSource = _shell.NotificationArea?.PinnedIcons,
+            Width = 58,
+            Height = 34,
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 2, 0, 0)
+            Margin = new Thickness(0, 1, 0, 0)
         };
-        var trayItems = new FrameworkElementFactory(typeof(StackPanel));
-        trayItems.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var trayItems = new FrameworkElementFactory(typeof(WrapPanel));
+        trayItems.SetValue(WrapPanel.OrientationProperty, Orientation.Horizontal);
+        trayItems.SetValue(FrameworkElement.WidthProperty, 58d);
         tray.ItemsPanel = new ItemsPanelTemplate(trayItems);
         var image = new FrameworkElementFactory(typeof(Image));
         image.SetValue(FrameworkElement.WidthProperty, 16d);
@@ -165,6 +177,7 @@ public sealed class DeskbarWindow : Window
         iconButton.SetValue(Button.ToolTipProperty, new Binding("Title"));
         iconButton.AppendChild(image);
         tray.ItemTemplate = new DataTemplate { VisualTree = iconButton };
+        Grid.SetColumn(tray, 0);
         row.Children.Add(tray);
         status.Child = row;
         status.MouseLeftButtonUp += (_, _) => { _dateVisible = !_dateVisible; UpdateClock(); };
@@ -205,13 +218,32 @@ public sealed class DeskbarWindow : Window
         var grid = new Grid { Height = 17, Background = Brushes.Transparent };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        if (hasSubmenu)
+        {
+            // Small, native vector folder glyph in the same muted yellow used
+            // by classic BeOS folder artwork; it scales cleanly at high DPI.
+            var folder = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M1,3 L1,1 L5,1 L7,3 L13,3 L13,11 L1,11 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(226, 190, 88)),
+                Stroke = new SolidColorBrush(Color.FromRgb(92, 75, 35)),
+                StrokeThickness = 0.8,
+                Width = 13,
+                Height = 11,
+                Stretch = Stretch.Fill,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 0, 0)
+            };
+            grid.Children.Add(folder);
+        }
         var label = new TextBlock
         {
             Text = title,
             FontSize = 10,
             Foreground = Brushes.Black,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(13, 0, 2, 0)
+            Margin = new Thickness(hasSubmenu ? 18 : 13, 0, 2, 0)
         };
         grid.Children.Add(label);
         if (hasSubmenu)

@@ -30,7 +30,7 @@ public sealed class DeskbarWindow : Window
     private readonly ShellManager _shell;
     private readonly StackPanel _applicationPanel = new() { Orientation = Orientation.Vertical };
     private readonly TextBlock _clock = new() { FontSize = 10, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.RelativePoint };
+    private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.AbsolutePoint };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _dateVisible;
     private bool _isDisposed;
@@ -91,7 +91,6 @@ public sealed class DeskbarWindow : Window
         layout.Children.Add(roster);
 
         _menuPopup.Child = BuildLauncherMenu();
-        _menuPopup.PlacementTarget = this;
 
         RefreshApplications();
         _shell.Tasks.GroupedWindows.CollectionChanged += OnWindowsChanged;
@@ -239,21 +238,27 @@ public sealed class DeskbarWindow : Window
         });
     }
 
+    private void PositionMenu()
+    {
+        // AbsolutePoint uses screen coordinates, avoiding the relative placement
+        // clamping that otherwise pushes the menu against the top edge.
+        _menuPopup.HorizontalOffset = Left - MenuWidth;
+        _menuPopup.VerticalOffset = Top + 1;
+    }
+
     private void ToggleMenu()
     {
         if (_menuPopup.IsOpen) _menuPopup.IsOpen = false;
         else
         {
-            _menuPopup.HorizontalOffset = -MenuWidth;
-            _menuPopup.VerticalOffset = -17;
+            PositionMenu();
             _menuPopup.IsOpen = true;
         }
     }
 
     public void OpenMenuForCapture()
     {
-        _menuPopup.HorizontalOffset = -MenuWidth;
-        _menuPopup.VerticalOffset = -22;
+        PositionMenu();
         _menuPopup.IsOpen = true;
     }
 
@@ -261,14 +266,27 @@ public sealed class DeskbarWindow : Window
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(RefreshApplications); return; }
         _applicationPanel.Children.Clear();
-        foreach (var group in _shell.Tasks.GroupedWindows.Groups)
+
+        // Group the live task collection by executable identity. This avoids
+        // depending on the grouping view's presentation groups, which can
+        // collapse unrelated windows under a shared category.
+        var applicationGroups = _shell.Tasks.GroupedWindows
+            .Cast<ApplicationWindow>()
+            .Where(window => window.ShowInTaskbar)
+            .GroupBy(window => string.IsNullOrWhiteSpace(window.WinFileName) ? window.WinFileDescription : window.WinFileName,
+                StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in applicationGroups)
         {
-            if (group is not CollectionViewGroup category) continue;
-            var windows = category.Items.OfType<ApplicationWindow>().ToList();
+            var windows = group.ToList();
             if (windows.Count == 0) continue;
-            var friendlyName = windows[0].WinFileDescription;
-            var title = !string.IsNullOrWhiteSpace(friendlyName) ? friendlyName :
-                (string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString());
+            var first = windows[0];
+            var title = first.WinFileDescription;
+            if (string.IsNullOrWhiteSpace(title))
+                title = Path.GetFileNameWithoutExtension(first.WinFileName);
+            if (string.IsNullOrWhiteSpace(title))
+                title = first.Title;
+
             var row = new Grid { Height = 21, Background = Brushes.Transparent };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
@@ -279,7 +297,7 @@ public sealed class DeskbarWindow : Window
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                DataContext = windows[0]
+                DataContext = first
             };
             icon.SetBinding(Image.SourceProperty, new Binding("Icon"));
             row.Children.Add(icon);
@@ -302,12 +320,13 @@ public sealed class DeskbarWindow : Window
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Child = row
             };
-            item.ToolTip = windows[0].WinFileName;
+            item.ToolTip = first.WinFileName;
             item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromRgb(190, 205, 220));
             item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
             item.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowWindowMenu(item, windows); };
             _applicationPanel.Children.Add(item);
         }
+
         if (_applicationPanel.Children.Count == 0)
             _applicationPanel.Children.Add(new TextBlock { Text = "No running applications", FontSize = 9, Margin = new Thickness(5), Foreground = Brushes.Gray });
     }

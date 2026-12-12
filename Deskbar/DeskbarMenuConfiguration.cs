@@ -121,6 +121,8 @@ public sealed class DeskbarMenuConfiguration
             yield return new DeskbarMenuEntry
             {
                 Name = Path.GetFileName(childDirectory),
+                IsFolder = true,
+                IconPath = childDirectory,
                 Children = children
             };
         }
@@ -146,6 +148,12 @@ public sealed class DeskbarMenuConfiguration
             return;
         }
 
+        if (incoming.IsFolder)
+        {
+            existing.IsFolder = true;
+            existing.IconPath ??= incoming.IconPath;
+        }
+
         if (incoming.Children.Count > 0)
         {
             foreach (var child in incoming.Children)
@@ -158,5 +166,7 @@ public sealed class DeskbarMenuEntry
 {
     public string Name { get; set; } = string.Empty;
     public string? Path { get; set; }
+    public bool IsFolder { get; set; }
+    public string? IconPath { get; set; }
     public List<DeskbarMenuEntry> Children { get; set; } = new();
 }

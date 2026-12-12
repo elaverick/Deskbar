@@ -26,8 +26,8 @@ dotnet build Deskbar/Deskbar.csproj -c Release
 dotnet run --project Deskbar/Deskbar.csproj
 ```
 
-## Notes and limitations
+## Limitations
 
-The BeOS Replicant protocol is not implemented by Windows or ManagedShell. Recent items are currently surfaced through the Windows Recent folder. Applications and Preferences open Windows Start Menu locations. Tray behaviour depends on Windows' notification-area integration and shell version.
+The BeOS Replicant protocol is not implemented by Windows or ManagedShell. Recent items are surfaced through the Windows Recent folder. Applications and Preferences open Windows Start Menu locations. Tray behaviour depends on Windows' notification-area integration.
 
 ManagedShell supplies the AppBar, task/window tracking and notification-area infrastructure; Deskbar supplies the BeOS-style layout and interaction model.

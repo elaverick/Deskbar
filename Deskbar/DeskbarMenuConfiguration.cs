@@ -168,5 +168,6 @@ public sealed class DeskbarMenuEntry
     public string? Path { get; set; }
     public bool IsFolder { get; set; }
     public string? IconPath { get; set; }
+    public string? TargetType { get; set; }
     public List<DeskbarMenuEntry> Children { get; set; } = new();
 }

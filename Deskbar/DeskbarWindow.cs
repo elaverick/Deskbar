@@ -1,6 +1,9 @@
 using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.WindowsTasks;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
@@ -86,7 +89,7 @@ public sealed class DeskbarWindow : AppBarWindow
         menu.Items.Add(new Separator()); AddMenu(menu,"Restart…",() => SystemAction("/r")); AddMenu(menu,"Shut Down…",() => SystemAction("/s")); menu.IsOpen = true;
     }
 
-    private static void AddMenu(ContextMenu menu,string title,Action action) { var item=new MenuItem { Header=title }; item.Click += (_,_)=>action(); menu.Items.Add(item); }
+    private static void AddMenu(System.Windows.Controls.ContextMenu menu,string title,Action action) { var item=new MenuItem { Header=title }; item.Click += (_,_)=>action(); menu.Items.Add(item); }
 
     private void RefreshApplications()
     {
@@ -105,7 +108,7 @@ public sealed class DeskbarWindow : AppBarWindow
 
     private void ShowWindowMenu(FrameworkElement target,List<ApplicationWindow> windows)
     {
-        var menu=new ContextMenu { PlacementTarget=target, Placement=System.Windows.Controls.Primitives.PlacementMode.Right };
+        var menu=new System.Windows.Controls.ContextMenu { PlacementTarget=target, Placement=System.Windows.Controls.Primitives.PlacementMode.Right };
         foreach(var win in windows) { var item=new MenuItem { Header=win.Title, IsCheckable=true, IsChecked=win.State==ApplicationWindow.WindowState.Active }; item.Click += (_,_)=>win.BringToFront(); menu.Items.Add(item); }
         menu.Items.Add(new Separator()); var show=new MenuItem { Header="Show all windows" }; show.Click += (_,_)=>windows.ForEach(w=>w.BringToFront()); menu.Items.Add(show);
         var minimize=new MenuItem { Header="Minimise all windows" }; minimize.Click += (_,_)=>windows.ForEach(w=>w.Minimize()); menu.Items.Add(minimize);

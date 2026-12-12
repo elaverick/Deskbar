@@ -21,10 +21,15 @@ jobs:
       - name: Launch and capture desktop
         shell: pwsh
         run: |
+          foreach ($app in @("notepad.exe", "calc.exe", "explorer.exe")) {
+            try { Start-Process -FilePath $app -ErrorAction Stop | Out-Null }
+            catch { Write-Warning "Could not launch $app for the roster sample: $($_.Exception.Message)" }
+          }
+          Start-Sleep -Seconds 5
           $env:DESKBAR_CAPTURE_MENU = "1"
           $exe = Join-Path $PWD "Deskbar/bin/Release/net10.0-windows/Deskbar.exe"
           $process = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 19
+          Start-Sleep -Seconds 20
           if ($process.HasExited) { throw "Deskbar exited before capture. Exit code: $($process.ExitCode)" }
           Add-Type -AssemblyName System.Drawing
           Add-Type -AssemblyName System.Windows.Forms

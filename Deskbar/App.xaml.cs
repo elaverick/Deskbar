@@ -1,0 +1,37 @@
+using ManagedShell;
+using System.Windows;
+
+namespace Deskbar;
+
+public partial class App : Application
+{
+    internal static ShellManager? Shell { get; private set; }
+    private DeskbarWindow? _deskbar;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        try
+        {
+            Shell = new ShellManager();
+            _deskbar = new DeskbarWindow(Shell);
+            _deskbar.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Deskbar could not start.\n\n{ex.Message}", "Deskbar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(-1);
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (Shell is not null)
+        {
+            Shell.AppBarManager.SignalGracefulShutdown();
+            Shell.Dispose();
+            Shell = null;
+        }
+        base.OnExit(e);
+    }
+}

@@ -254,7 +254,7 @@ public sealed class DeskbarWindow : Window
         if (_menuPopup.IsOpen) _menuPopup.IsOpen = false;
         else
         {
-            _menuPopup.HorizontalOffset = -MenuWidth + Width;
+            _menuPopup.HorizontalOffset = -MenuWidth;
             _menuPopup.VerticalOffset = 22;
             _menuPopup.IsOpen = true;
         }
@@ -262,7 +262,7 @@ public sealed class DeskbarWindow : Window
 
     public void OpenMenuForCapture()
     {
-        _menuPopup.HorizontalOffset = -MenuWidth + Width;
+        _menuPopup.HorizontalOffset = -MenuWidth;
         _menuPopup.VerticalOffset = 22;
         _menuPopup.IsOpen = true;
     }

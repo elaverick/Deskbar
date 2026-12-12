@@ -32,7 +32,6 @@ public sealed class DeskbarWindow : Window
     private readonly TextBlock _clock = new() { FontSize = 10, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.RelativePoint };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private Button? _menuButton;
     private bool _dateVisible;
     private bool _isDisposed;
 
@@ -114,26 +113,15 @@ public sealed class DeskbarWindow : Window
         var strip = new Border
         {
             Height = 22,
-            Background = new LinearGradientBrush(Color.FromRgb(245, 245, 245), Color.FromRgb(165, 165, 165), 90),
+            Background = new LinearGradientBrush(Color.FromRgb(205, 205, 205), Color.FromRgb(155, 155, 155), 90),
             BorderBrush = new SolidColorBrush(Color.FromRgb(90, 90, 90)),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(3, 1, 3, 1)
+            Padding = new Thickness(2),
+            Cursor = Cursors.Hand
         };
-
-        _menuButton = new Button
-        {
-            Content = new TextBlock { Text = "Deskbar", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center },
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(5, 0, 5, 0),
-            Background = new LinearGradientBrush(Color.FromRgb(230, 230, 230), Color.FromRgb(185, 185, 185), 90),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(110, 110, 110)),
-            BorderThickness = new Thickness(1),
-            Focusable = false,
-            ToolTip = "Deskbar menu"
-        };
-        _menuButton.Click += (_, _) => ToggleMenu();
-        strip.Child = _menuButton;
+        // The BeOS logo is intentionally omitted for now; the title strip remains
+        // the clickable launcher target, matching the original Deskbar geometry.
+        strip.MouseLeftButtonUp += (_, e) => { e.Handled = true; ToggleMenu(); };
         return strip;
     }
 
@@ -255,7 +243,7 @@ public sealed class DeskbarWindow : Window
         else
         {
             _menuPopup.HorizontalOffset = -MenuWidth;
-            _menuPopup.VerticalOffset = 22;
+            _menuPopup.VerticalOffset = 0;
             _menuPopup.IsOpen = true;
         }
     }

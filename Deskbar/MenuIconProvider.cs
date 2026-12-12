@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
@@ -156,23 +155,12 @@ internal static class MenuIconProvider
         return GetStockIcon((uint)iconId) ?? GetStockIcon(106);
     }
 
-    private static BitmapSource? GetControlPanelAppletIcon(DeskbarMenuEntry entry)
-    {
-        if (!string.IsNullOrWhiteSpace(entry.Path))
-        {
-            var appletName = entry.Path.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-            var appletPath = Path.Combine(Environment.SystemDirectory, appletName);
-            var icon = ExtractControlPanelAppletIcon(appletPath, entry.Name);
-            if (icon is not null)
-                return icon;
-        }
-
-        return GetControlPanelFallbackIcon(entry.Name);
-    }
+    private static BitmapSource? GetControlPanelAppletIcon(DeskbarMenuEntry entry) =>
+        GetControlPanelFallbackIcon(entry.Name);
 
     private static BitmapSource? GetControlPanelFallbackIcon(string name)
     {
-        var value = name.ToLowerInvariant();
+        var value = (name ?? string.Empty).ToLowerInvariant();
         var iconId =
             value.Contains("mouse") || value.Contains("keyboard") ? 81 :
             value.Contains("network") || value.Contains("internet") ? 104 :
@@ -187,121 +175,6 @@ internal static class MenuIconProvider
             106;
 
         return GetStockIcon((uint)iconId) ?? GetStockIcon(106);
-    }
-
-    private static BitmapSource? ExtractControlPanelAppletIcon(string appletPath, string entryName)
-    {
-        if (!File.Exists(appletPath))
-            return null;
-
-        IntPtr module = IntPtr.Zero;
-        var appletData = new List<(int Index, IntPtr Data)>();
-        CplAppletProc? applet = null;
-        var initialized = false;
-
-        try
-        {
-            module = LoadLibrary(appletPath);
-            if (module == IntPtr.Zero)
-                return null;
-
-            var procedure = GetProcAddress(module, "CPlApplet");
-            if (procedure == IntPtr.Zero)
-                return null;
-
-            applet = Marshal.GetDelegateForFunctionPointer<CplAppletProc>(procedure);
-            initialized = applet(IntPtr.Zero, CplInit, IntPtr.Zero, IntPtr.Zero) != IntPtr.Zero;
-            if (!initialized)
-                return null;
-
-            var countValue = applet(IntPtr.Zero, CplGetCount, IntPtr.Zero, IntPtr.Zero).ToInt64();
-            var count = (int)Math.Clamp(countValue, 0, 64);
-            if (count == 0)
-                return null;
-
-            var wantedName = NormalizeAppletName(entryName);
-            var candidates = new List<(int IconResource, IntPtr Data, string Name)>();
-
-            for (var index = 0; index < count; index++)
-            {
-                var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<ControlPanelInfo>());
-                try
-                {
-                    Marshal.StructureToPtr(new ControlPanelInfo(), buffer, false);
-                    applet(IntPtr.Zero, CplInquire, new IntPtr(index), buffer);
-                    var info = Marshal.PtrToStructure<ControlPanelInfo>(buffer);
-                    var resourceName = LoadResourceString(module, info.NameResource);
-                    candidates.Add((info.IconResource, info.Data, resourceName));
-                    appletData.Add((index, info.Data));
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(buffer);
-                }
-            }
-
-            var selected = candidates.FirstOrDefault(candidate =>
-            {
-                if (candidate.IconResource <= 0)
-                    return false;
-
-                var candidateName = NormalizeAppletName(candidate.Name);
-                return candidateName.Length > 0 &&
-                       (candidateName == wantedName ||
-                        candidateName.Contains(wantedName, StringComparison.Ordinal) ||
-                        wantedName.Contains(candidateName, StringComparison.Ordinal));
-            });
-
-            if (selected.IconResource <= 0)
-                selected = candidates.FirstOrDefault(candidate => candidate.IconResource > 0);
-
-            if (selected.IconResource <= 0)
-                return null;
-
-            var iconHandle = LoadImage(module, new IntPtr(selected.IconResource),
-                ImageIcon, 16, 16, 0);
-            if (iconHandle == IntPtr.Zero)
-                return null;
-
-            try
-            {
-                return CreateBitmapSource(iconHandle);
-            }
-            finally
-            {
-                DestroyIcon(iconHandle);
-            }
-        }
-        catch
-        {
-            return null;
-        }
-        finally
-        {
-            if (initialized && applet is not null)
-            {
-                foreach (var item in appletData)
-                    applet(IntPtr.Zero, CplStop, new IntPtr(item.Index), item.Data);
-
-                applet(IntPtr.Zero, CplExit, IntPtr.Zero, IntPtr.Zero);
-            }
-
-            if (module != IntPtr.Zero)
-                FreeLibrary(module);
-        }
-    }
-
-    private static string NormalizeAppletName(string? value) =>
-        new((value ?? string.Empty).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-
-    private static string LoadResourceString(IntPtr module, int resourceId)
-    {
-        if (resourceId <= 0)
-            return string.Empty;
-
-        var buffer = new StringBuilder(256);
-        var length = LoadString(module, (uint)resourceId, buffer, buffer.Capacity);
-        return length > 0 ? buffer.ToString() : string.Empty;
     }
 
     private static BitmapSource? GetFolderIcon(string? folderPath)
@@ -545,41 +418,6 @@ internal static class MenuIconProvider
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetStockIconInfo", PreserveSig = true)]
     private static extern int SHGetStockIconInfo(uint stockIconId, uint flags, ref ShellStockIconInfo iconInfo);
-
-    private const uint CplInit = 1;
-    private const uint CplGetCount = 2;
-    private const uint CplInquire = 3;
-    private const uint CplStop = 6;
-    private const uint CplExit = 7;
-    private const uint ImageIcon = 1;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ControlPanelInfo
-    {
-        public int IconResource;
-        public int NameResource;
-        public int InfoResource;
-        public IntPtr Data;
-    }
-
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-    private delegate IntPtr CplAppletProc(IntPtr window, uint message, IntPtr parameter1, IntPtr parameter2);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr LoadLibrary(string fileName);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
-    private static extern IntPtr GetProcAddress(IntPtr module, string procedureName);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool FreeLibrary(IntPtr module);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadImageW", SetLastError = true)]
-    private static extern IntPtr LoadImage(IntPtr instance, IntPtr name, uint type, int width, int height, uint flags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadStringW", SetLastError = true)]
-    private static extern int LoadString(IntPtr instance, uint identifier, StringBuilder buffer, int bufferMax);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

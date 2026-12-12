@@ -4,6 +4,7 @@ using ManagedShell.WindowsTray;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -36,7 +37,7 @@ public sealed class DeskbarWindow : Window
     private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.AbsolutePoint };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DeskbarMenuConfiguration _menuConfiguration;
-    private Button? _networkStatusButton;
+    private TrayNetworkStatusItem? _networkStatusItem;
     private bool _dateVisible;
     private bool _isDisposed;
 
@@ -158,73 +159,77 @@ public sealed class DeskbarWindow : Window
         row.Children.Add(_clock);
 
         // ManagedShell receives legacy notification icons from Explorer. On
-        // Windows 11, the network status glyph is often part of Quick Settings
-        // rather than a legacy NotifyIcon, so provide a native Shell fallback
-        // only when ManagedShell has not supplied the network icon itself.
-        var hasNetworkIcon = _shell.NotificationArea?.TrayIcons
+        // Windows 11, network status is often part of Quick Settings rather than
+        // a legacy NotifyIcon. Add the Shell network glyph as the first item when
+        // ManagedShell has not supplied one, using a CompositeCollection so all
+        // tray entries share one left-aligned WrapPanel.
+        var notificationIcons = _shell.NotificationArea?.TrayIcons;
+        var hasNetworkIcon = notificationIcons?
             .OfType<NotifyIcon>()
             .Any(icon => icon.GUID == new Guid(NotificationArea.NETWORK_GUID)) == true;
-        var trayWidth = 58d;
+
+        var trayItems = new CompositeCollection();
         if (!hasNetworkIcon)
         {
             var networkIcon = MenuIconProvider.GetStockIcon(103); // SIID_NETWORKCONNECT
             if (networkIcon is not null)
             {
-                var networkImage = new Image
-                {
-                    Source = networkIcon,
-                    Width = 16,
-                    Height = 16,
-                    Stretch = Stretch.Uniform,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                _networkStatusButton = new Button
-                {
-                    Width = 18,
-                    Height = 18,
-                    Padding = new Thickness(0),
-                    Margin = new Thickness(0, 1, 0, 0),
-                    Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Content = networkImage
-                };
-                _networkStatusButton.Click += (_, _) => OpenNetworkSettings();
-                Grid.SetColumn(_networkStatusButton, 0);
-                row.Children.Add(_networkStatusButton);
-                trayWidth = 40;
+                _networkStatusItem = new TrayNetworkStatusItem(networkIcon, NetworkInterface.GetIsNetworkAvailable());
+                trayItems.Add(_networkStatusItem);
             }
         }
 
+        if (notificationIcons is not null)
+            trayItems.Add(new CollectionContainer { Collection = notificationIcons });
+
         var tray = new ItemsControl
         {
-            // Use the raw collection so Deskbar can show notification icons
+            // Use the raw collection so Deskbar shows notification icons
             // regardless of Windows' pinned/overflow distinction.
-            ItemsSource = _shell.NotificationArea?.TrayIcons,
-            Width = trayWidth,
+            ItemsSource = trayItems,
+            Width = 58,
             Height = 34,
             VerticalAlignment = VerticalAlignment.Top,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(58 - trayWidth, 1, 0, 0)
+            Margin = new Thickness(0, 1, 0, 0)
         };
-        var trayItems = new FrameworkElementFactory(typeof(WrapPanel));
-        trayItems.SetValue(WrapPanel.OrientationProperty, Orientation.Horizontal);
-        trayItems.SetValue(FrameworkElement.WidthProperty, trayWidth);
-        tray.ItemsPanel = new ItemsPanelTemplate(trayItems);
+        var trayPanel = new FrameworkElementFactory(typeof(WrapPanel));
+        trayPanel.SetValue(WrapPanel.OrientationProperty, Orientation.Horizontal);
+        trayPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        trayPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
+        trayPanel.SetValue(FrameworkElement.WidthProperty, 58d);
+        tray.ItemsPanel = new ItemsPanelTemplate(trayPanel);
+
+        // ItemsControl's ContentPresenter containers must not stretch across
+        // the entire tray width; each button should occupy only its icon cell.
+        var itemContainerStyle = new Style(typeof(ContentPresenter));
+        itemContainerStyle.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left));
+        itemContainerStyle.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top));
+        tray.ItemContainerStyle = itemContainerStyle;
+
         var image = new FrameworkElementFactory(typeof(Image));
         image.SetValue(FrameworkElement.WidthProperty, 16d);
         image.SetValue(FrameworkElement.HeightProperty, 16d);
         image.SetValue(FrameworkElement.MarginProperty, new Thickness(1, 0, 1, 0));
+        image.SetValue(Image.StretchProperty, Stretch.Uniform);
         image.SetBinding(Image.SourceProperty, new Binding("Icon"));
+
         var iconButton = new FrameworkElementFactory(typeof(Button));
+        iconButton.SetValue(FrameworkElement.WidthProperty, 18d);
+        iconButton.SetValue(FrameworkElement.HeightProperty, 18d);
+        iconButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        iconButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
+        iconButton.SetValue(Button.HorizontalContentAlignmentProperty, HorizontalAlignment.Center);
+        iconButton.SetValue(Button.VerticalContentAlignmentProperty, VerticalAlignment.Center);
         iconButton.SetValue(Button.PaddingProperty, new Thickness(0));
         iconButton.SetValue(Button.MarginProperty, new Thickness(0));
         iconButton.SetValue(Button.BackgroundProperty, Brushes.Transparent);
         iconButton.SetValue(Button.BorderThicknessProperty, new Thickness(0));
-        iconButton.SetValue(Button.ToolTipProperty, new Binding("Title"));
+        iconButton.SetBinding(Button.ToolTipProperty, new Binding("Title"));
+        iconButton.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnTrayIconButtonClick));
         iconButton.AppendChild(image);
         tray.ItemTemplate = new DataTemplate { VisualTree = iconButton };
+
         Grid.SetColumn(tray, 0);
         row.Children.Add(tray);
         status.Child = row;
@@ -510,13 +515,13 @@ public sealed class DeskbarWindow : Window
         var now = DateTime.Now;
         _clock.Text = _dateVisible ? now.ToString("ddd, d MMM") : now.ToString("h:mm tt");
 
-        if (_networkStatusButton is not null)
-        {
-            var connected = NetworkInterface.GetIsNetworkAvailable();
-            _networkStatusButton.ToolTip = connected
-                ? "Network connected. Open Network settings."
-                : "No network connection. Open Network settings.";
-        }
+        _networkStatusItem?.UpdateNetworkAvailability(NetworkInterface.GetIsNetworkAvailable());
+    }
+
+    private void OnTrayIconButtonClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is TrayNetworkStatusItem)
+            OpenNetworkSettings();
     }
 
     private static void OpenSearch() => Process.Start(new ProcessStartInfo("search-ms:") { UseShellExecute = true });
@@ -530,6 +535,36 @@ public sealed class DeskbarWindow : Window
             Process.Start(new ProcessStartInfo("shutdown", $"{action} /t 0") { UseShellExecute = false, CreateNoWindow = true });
     }
     private static void ShowAbout() => MessageBox.Show("Deskbar is a BeOS-inspired application launcher and running-application roster for Windows.\n\nBuilt with ManagedShell.", "About Deskbar", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    private sealed class TrayNetworkStatusItem : INotifyPropertyChanged
+    {
+        public TrayNetworkStatusItem(ImageSource icon, bool isConnected)
+        {
+            Icon = icon;
+            Title = GetTitle(isConnected);
+        }
+
+        public ImageSource Icon { get; }
+
+        public string Title { get; private set; }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void UpdateNetworkAvailability(bool isConnected)
+        {
+            var title = GetTitle(isConnected);
+            if (title == Title)
+                return;
+
+            Title = title;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Title)));
+        }
+
+        private static string GetTitle(bool isConnected) =>
+            isConnected
+                ? "Network connected. Open Network settings."
+                : "No network connection. Open Network settings.";
+    }
 
     protected override void OnClosed(EventArgs e)
     {

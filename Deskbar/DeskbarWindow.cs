@@ -198,9 +198,9 @@ public sealed class DeskbarWindow : Window
         AddMenuItem(panel, "Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
         AddMenuItem(panel, "Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
         AddSeparator(panel);
-        AddMenuItem(panel, "Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true);
-        AddMenuItem(panel, "Demos", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true);
-        AddMenuItem(panel, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")), true);
+        AddMenuItem(panel, "Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true, true);
+        AddMenuItem(panel, "Demos", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true, true);
+        AddMenuItem(panel, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")), true, true);
 
         return new Border
         {
@@ -213,12 +213,12 @@ public sealed class DeskbarWindow : Window
         };
     }
 
-    private static void AddMenuItem(Panel panel, string title, Action action, bool hasSubmenu = false)
+    private static void AddMenuItem(Panel panel, string title, Action action, bool hasSubmenu = false, bool showFolderIcon = false)
     {
         var grid = new Grid { Height = 17, Background = Brushes.Transparent };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-        if (hasSubmenu)
+        if (showFolderIcon)
         {
             // Small, native vector folder glyph in the same muted yellow used
             // by classic BeOS folder artwork; it scales cleanly at high DPI.
@@ -243,7 +243,7 @@ public sealed class DeskbarWindow : Window
             FontSize = 10,
             Foreground = Brushes.Black,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(hasSubmenu ? 18 : 13, 0, 2, 0)
+            Margin = new Thickness(showFolderIcon ? 18 : 13, 0, 2, 0)
         };
         grid.Children.Add(label);
         if (hasSubmenu)

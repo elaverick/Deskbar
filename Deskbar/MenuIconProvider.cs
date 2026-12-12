@@ -40,7 +40,8 @@ internal static class MenuIconProvider
         {
             var info = new ShellStockIconInfo
             {
-                Size = (uint)Marshal.SizeOf<ShellStockIconInfo>()
+                Size = (uint)Marshal.SizeOf<ShellStockIconInfo>(),
+                Path = string.Empty
             };
 
             var result = SHGetStockIconInfo(iconId, ShgsiIcon | ShgsiSmallIcon, ref info);

@@ -1,6 +1,8 @@
 name: Capture Deskbar Screenshot
 
 on:
+  push:
+    branches: [ "feature/**" ]
   workflow_dispatch:
 
 jobs:

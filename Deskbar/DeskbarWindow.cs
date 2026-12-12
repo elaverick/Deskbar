@@ -156,10 +156,10 @@ public sealed class DeskbarWindow : Window
 
         var tray = new ItemsControl
         {
-            // Display all currently visible notification-area icons, including both
-            // pinned system icons and unpinned application icons. PinnedIcons alone
-            // omits the latter (and can hide network/status utilities).
-            ItemsSource = _shell.NotificationArea?.AllIcons,
+            // Deskbar shows the complete notification icon set. Use the raw collection
+            // rather than AllIcons/PinnedIcons, whose views filter out Windows-hidden
+            // icons and therefore omit items from the notification overflow area.
+            ItemsSource = _shell.NotificationArea?.TrayIcons,
             Width = 58,
             Height = 34,
             VerticalAlignment = VerticalAlignment.Top,

@@ -29,7 +29,7 @@ jobs:
           $env:DESKBAR_CAPTURE_MENU = "1"
           $exe = Join-Path $PWD "Deskbar/bin/Release/net10.0-windows/Deskbar.exe"
           $process = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 20
+          Start-Sleep -Seconds 21
           if ($process.HasExited) { throw "Deskbar exited before capture. Exit code: $($process.ExitCode)" }
           Add-Type -AssemblyName System.Drawing
           Add-Type -AssemblyName System.Windows.Forms

@@ -3,7 +3,7 @@ using System.Windows;
 
 namespace Deskbar;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     internal static ShellManager? Shell { get; private set; }
     private DeskbarWindow? _deskbar;

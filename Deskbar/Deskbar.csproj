@@ -6,6 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>Deskbar</RootNamespace>
     <AssemblyName>Deskbar</AssemblyName>
   </PropertyGroup>

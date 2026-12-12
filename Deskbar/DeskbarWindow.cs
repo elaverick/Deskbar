@@ -160,10 +160,9 @@ public sealed class DeskbarWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left
         };
-        tray.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))
-        {
-            SetValue = { }
-        });
+        var trayItems = new FrameworkElementFactory(typeof(StackPanel));
+        trayItems.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        tray.ItemsPanel = new ItemsPanelTemplate(trayItems);
         var image = new FrameworkElementFactory(typeof(Image));
         image.SetValue(FrameworkElement.WidthProperty, 16d);
         image.SetValue(FrameworkElement.HeightProperty, 16d);

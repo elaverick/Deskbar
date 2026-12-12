@@ -343,6 +343,12 @@ public sealed class DeskbarWindow : Window
         _menuPopup.IsOpen = true;
     }
 
+    public void OpenApplicationsMenuForCapture()
+    {
+        OpenMenuForCapture();
+        ShowConfiguredSubmenu("Applications", _menuConfiguration.Applications);
+    }
+
     private void RefreshApplications()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(RefreshApplications); return; }

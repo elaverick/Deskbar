@@ -14,10 +14,7 @@ using Forms = System.Windows.Forms;
 
 namespace Deskbar;
 
-/// <summary>
-/// BeOS R5-inspired vertical Deskbar. ManagedShell supplies the real appbar
-/// registration and native window/tray tracking; this class supplies the UI.
-/// </summary>
+/// <summary>BeOS R5-inspired Deskbar. ManagedShell provides AppBar and shell tracking.</summary>
 public sealed class DeskbarWindow : AppBarWindow
 {
     private readonly ShellManager _shell;
@@ -26,12 +23,8 @@ public sealed class DeskbarWindow : AppBarWindow
     private readonly TextBlock _clock = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
     private readonly TextBlock _date = new() { FontSize = 10, TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly Border _menuPopup;
-    private readonly Border _windowPopup;
-    private readonly StackPanel _windowList = new() { Orientation = Orientation.Vertical };
-    private bool _menuVisible;
     private bool _dateVisible;
-    private bool _disposed;
+    private bool _isDisposed;
 
     public DeskbarWindow(ShellManager shell)
         : base(shell.AppBarManager, shell.ExplorerHelper, shell.FullScreenHelper,
@@ -63,24 +56,14 @@ public sealed class DeskbarWindow : AppBarWindow
         DockPanel.SetDock(grip, Dock.Bottom);
         root.Children.Add(grip);
 
-        var appsScroll = new ScrollViewer
+        root.Children.Add(new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _applicationPanel,
             Background = new SolidColorBrush(Color.FromRgb(218, 218, 218))
-        };
-        root.Children.Add(appsScroll);
+        });
 
-        _menuPopup = PopupBorder(_menuPanel);
-        _windowPopup = PopupBorder(_windowList);
-        var overlay = new Grid { IsHitTestVisible = false };
-        _menuPopup.HorizontalAlignment = HorizontalAlignment.Left;
-        _menuPopup.VerticalAlignment = VerticalAlignment.Top;
-        _windowPopup.HorizontalAlignment = HorizontalAlignment.Left;
-        _windowPopup.VerticalAlignment = VerticalAlignment.Top;
-        // Popups are separate owned windows so they remain above the appbar without
-        // expanding the work area.
         BuildMenu();
         RefreshApplications();
         shell.TasksService.Windows.CollectionChanged += OnWindowsChanged;
@@ -104,15 +87,13 @@ public sealed class DeskbarWindow : AppBarWindow
         {
             Content = new TextBlock { Text = "Be", FontWeight = FontWeights.Bold, FontSize = 18, FontFamily = new FontFamily("Arial") },
             Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(0),
             Background = new LinearGradientBrush(Colors.White, Color.FromRgb(190,190,190), 90),
             BorderBrush = Brushes.Gray,
             ToolTip = "Be Menu"
         };
         be.Click += (_, _) => ToggleMenu();
         row.Children.Add(be);
-        var title = new TextBlock { Text = "Deskbar", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,0,0) };
-        row.Children.Add(title);
+        row.Children.Add(new TextBlock { Text = "Deskbar", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,0,0) });
         header.Child = row;
         return header;
     }
@@ -131,13 +112,13 @@ public sealed class DeskbarWindow : AppBarWindow
         stack.Children.Add(_date);
         _clock.Foreground = Brushes.White;
         _date.Foreground = Brushes.White;
+
+        // ManagedShell exposes native tray icon objects and their WPF ImageSource.
         var tray = new ItemsControl { Margin = new Thickness(0,5,0,0), ItemsSource = _shell.NotificationArea?.PinnedIcons };
         tray.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
-        tray.ItemTemplate = new DataTemplate
-        {
-            VisualTree = TrayItemFactory()
-        };
+        tray.ItemTemplate = new DataTemplate { VisualTree = TrayItemFactory() };
         stack.Children.Add(tray);
+
         panel.Child = stack;
         panel.MouseLeftButtonUp += (_, _) =>
         {
@@ -146,27 +127,19 @@ public sealed class DeskbarWindow : AppBarWindow
             _date.Visibility = _dateVisible ? Visibility.Visible : Visibility.Collapsed;
             UpdateClock();
         };
-        panel.MouseRightButtonUp += (_, _) =>
-        {
-            var menu = new ContextMenu();
-            var show = new MenuItem { Header = "Show clock" , IsCheckable = true, IsChecked = true };
-            show.Click += (_, _) => { _clock.Visibility = Visibility.Visible; _date.Visibility = Visibility.Collapsed; };
-            menu.Items.Add(show);
-            menu.IsOpen = true;
-        };
         return panel;
     }
 
     private static FrameworkElementFactory TrayItemFactory()
     {
-        var button = new FrameworkElementFactory(typeof(Button));
-        button.SetValue(Button.PaddingProperty, new Thickness(3));
-        button.SetValue(Button.MarginProperty, new Thickness(1));
-        button.SetValue(Button.ToolTipProperty, new Binding("Title"));
         var image = new FrameworkElementFactory(typeof(Image));
         image.SetValue(FrameworkElement.WidthProperty, 16d);
         image.SetValue(FrameworkElement.HeightProperty, 16d);
         image.SetBinding(Image.SourceProperty, new Binding("Icon"));
+        var button = new FrameworkElementFactory(typeof(Button));
+        button.SetValue(Button.PaddingProperty, new Thickness(3));
+        button.SetValue(Button.MarginProperty, new Thickness(1));
+        button.SetValue(Button.ToolTipProperty, new Binding("Title"));
         button.AppendChild(image);
         return button;
     }
@@ -196,17 +169,17 @@ public sealed class DeskbarWindow : AppBarWindow
         AddMenuItem("About Deskbar", ShowAbout);
         AddMenuItem("Find…", OpenSearch);
         AddMenuItem("Show Replicants", () => MessageBox.Show(
-            "Windows does not provide the BeOS Replicant protocol. Deskbar extensions are planned as a native plug-in surface.",
+            "The BeOS Replicant protocol is specific to BeOS/Haiku and is not provided by Windows or ManagedShell.",
             "Replicants", MessageBoxButton.OK, MessageBoxImage.Information));
         AddSeparator();
-        AddMenuItem("Recent Documents", () => ShowRecent(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
-        AddMenuItem("Recent Applications", () => ShowRecent(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
+        AddMenuItem("Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
+        AddMenuItem("Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
         AddSeparator();
         AddMenuItem("Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)));
         AddMenuItem("Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")));
         AddSeparator();
-        AddMenuItem("Restart…", () => SystemAction("shutdown", "/r /t 0"));
-        AddMenuItem("Shut Down…", () => SystemAction("shutdown", "/s /t 0"));
+        AddMenuItem("Restart…", () => SystemAction("/r"));
+        AddMenuItem("Shut Down…", () => SystemAction("/s"));
     }
 
     private void AddMenuItem(string label, Action action)
@@ -223,7 +196,7 @@ public sealed class DeskbarWindow : AppBarWindow
         };
         item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromRgb(60,100,160));
         item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
-        item.Click += (_, _) => { HideMenu(); action(); };
+        item.Click += (_, _) => action();
         _menuPanel.Children.Add(item);
     }
 
@@ -232,32 +205,22 @@ public sealed class DeskbarWindow : AppBarWindow
         Height = 1, Margin = new Thickness(4,3,4,3), Background = Brushes.Gray
     });
 
-    private Border PopupBorder(UIElement content) => new()
-    {
-        Child = content,
-        Background = new SolidColorBrush(Color.FromRgb(232,232,232)),
-        BorderBrush = Brushes.Black,
-        BorderThickness = new Thickness(1),
-        Padding = new Thickness(3),
-        Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = .35 }
-    };
-
     private void ToggleMenu()
     {
-        if (_menuVisible) { HideMenu(); return; }
+        // Use a native WPF ContextMenu so keyboard navigation and dismissal behave normally.
         var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
-        foreach (var child in _menuPanel.Children.OfType<Button>())
+        foreach (var element in _menuPanel.Children)
         {
-            var item = new MenuItem { Header = child.Content?.ToString() };
-            item.Click += (_, _) => child.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            menu.Items.Add(item);
+            if (element is Button button)
+            {
+                var item = new MenuItem { Header = button.Content?.ToString() };
+                item.Click += (_, _) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                menu.Items.Add(item);
+            }
+            else menu.Items.Add(new Separator());
         }
         menu.IsOpen = true;
-        _menuVisible = true;
-        menu.Closed += (_, _) => _menuVisible = false;
     }
-
-    private void HideMenu() => _menuVisible = false;
 
     private void RefreshApplications()
     {
@@ -272,6 +235,11 @@ public sealed class DeskbarWindow : AppBarWindow
             if (group is not CollectionViewGroup category) continue;
             var windows = category.Items.OfType<ApplicationWindow>().ToList();
             if (windows.Count == 0) continue;
+
+            var title = string.IsNullOrWhiteSpace(category.Name?.ToString())
+                ? windows[0].Title
+                : category.Name.ToString();
+
             var appButton = new Button
             {
                 Padding = new Thickness(5,4,5,4),
@@ -285,7 +253,7 @@ public sealed class DeskbarWindow : AppBarWindow
                     Children =
                     {
                         new TextBlock { Text = "◆", FontSize = 12, Margin = new Thickness(2,0,7,0) },
-                        new TextBlock { Text = string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString(), TextTrimming = TextTrimming.CharacterEllipsis }
+                        new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis }
                     }
                 },
                 ToolTip = $"{windows.Count} window(s)"
@@ -294,9 +262,7 @@ public sealed class DeskbarWindow : AppBarWindow
             _applicationPanel.Children.Add(appButton);
         }
         if (_applicationPanel.Children.Count == 0)
-        {
             _applicationPanel.Children.Add(new TextBlock { Text = "No running applications", Margin = new Thickness(8), Foreground = Brushes.Gray });
-        }
     }
 
     private void ShowWindowMenu(FrameworkElement target, List<ApplicationWindow> windows)
@@ -305,18 +271,21 @@ public sealed class DeskbarWindow : AppBarWindow
         foreach (var win in windows)
         {
             var item = new MenuItem { Header = win.Title, IsCheckable = true, IsChecked = win.State == ApplicationWindow.WindowState.Active };
-            item.Click += (_, _) => win.Activate();
+            item.Click += (_, _) => win.BringToFront();
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
-        var activate = new MenuItem { Header = "Show all windows" };
-        activate.Click += (_, _) => windows.ForEach(w => w.Show());
-        menu.Items.Add(activate);
-        var hide = new MenuItem { Header = "Hide all windows" };
-        hide.Click += (_, _) => windows.ForEach(w => w.Minimize());
-        menu.Items.Add(hide);
+
+        var show = new MenuItem { Header = "Show all windows" };
+        show.Click += (_, _) => windows.ForEach(w => w.BringToFront());
+        menu.Items.Add(show);
+
+        var minimize = new MenuItem { Header = "Minimise all windows" };
+        minimize.Click += (_, _) => windows.ForEach(w => w.Minimize());
+        menu.Items.Add(minimize);
+
         var close = new MenuItem { Header = "Close all windows" };
-        close.Click += (_, _) => windows.ForEach(w => _shell.TasksService.CloseWindow(w));
+        close.Click += (_, _) => windows.ToList().ForEach(w => w.Close());
         menu.Items.Add(close);
         menu.IsOpen = true;
     }
@@ -333,23 +302,22 @@ public sealed class DeskbarWindow : AppBarWindow
         _date.Visibility = _dateVisible ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static void ShowRecent(string path) => OpenFolder(path);
-
-    private static void OpenSearch()
-    {
+    private static void OpenSearch() =>
         Process.Start(new ProcessStartInfo("search-ms:", UseShellExecute: true));
-    }
 
     private static void OpenFolder(string path)
     {
-        if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        if (Directory.Exists(path))
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
-    private static void SystemAction(string file, string args)
+    private static void SystemAction(string action)
     {
-        if (MessageBox.Show($"Are you sure you want to {args.Contains("/r") ? "restart" : "shut down"} Windows?",
-            "Deskbar", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-            Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = false, CreateNoWindow = true });
+        var restart = action == "/r";
+        var verb = restart ? "restart" : "shut down";
+        if (MessageBox.Show($"Are you sure you want to {verb} Windows?", "Deskbar",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            Process.Start(new ProcessStartInfo("shutdown", $"{action} /t 0") { UseShellExecute = false, CreateNoWindow = true });
     }
 
     private static void ShowAbout() => MessageBox.Show(
@@ -358,7 +326,11 @@ public sealed class DeskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
-        if (AllowClose)
+        if (AllowClose && !_isDisposed)
+        {
+            _isDisposed = true;
+            _timer.Stop();
             _shell.TasksService.Windows.CollectionChanged -= OnWindowsChanged;
+        }
     }
 }

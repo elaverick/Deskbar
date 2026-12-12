@@ -17,6 +17,8 @@ public partial class App : System.Windows.Application
             Shell = new ShellManager();
             _deskbar = new DeskbarWindow(Shell);
             _deskbar.Show();
+            if (Environment.GetEnvironmentVariable("DESKBAR_CAPTURE_MENU") == "1")
+                _deskbar.Dispatcher.BeginInvoke(new Action(_deskbar.OpenMenuForCapture), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
         catch (Exception ex)
         {

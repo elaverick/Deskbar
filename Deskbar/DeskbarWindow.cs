@@ -14,6 +14,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Deskbar.Configuration;
 
 namespace Deskbar;
 
@@ -32,12 +33,14 @@ public sealed class DeskbarWindow : Window
     private readonly TextBlock _clock = new() { FontSize = 10, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.AbsolutePoint };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DeskbarMenuConfiguration _menuConfiguration;
     private bool _dateVisible;
     private bool _isDisposed;
 
     public DeskbarWindow(ShellManager shell)
     {
         _shell = shell;
+        _menuConfiguration = DeskbarMenuConfiguration.LoadOrCreate();
         Width = DeskbarWidth;
         Height = DeskbarHeight;
         MinWidth = DeskbarWidth;
@@ -198,8 +201,8 @@ public sealed class DeskbarWindow : Window
         AddMenuItem(panel, "Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
         AddMenuItem(panel, "Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
         AddSeparator(panel);
-        AddMenuItem(panel, "Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true, true);
-        AddMenuItem(panel, "Demos", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true, true);
+        AddMenuItem(panel, "Applications", () => ShowConfiguredSubmenu("Applications", _menuConfiguration.Applications), true, true);
+        AddMenuItem(panel, "Demos", () => ShowConfiguredSubmenu("Demos", _menuConfiguration.Demos), true, true);
         AddMenuItem(panel, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")), true, true);
 
         return new Border
@@ -257,6 +260,52 @@ public sealed class DeskbarWindow : Window
         row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
         row.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
         panel.Children.Add(row);
+    }
+
+    private void ShowConfiguredSubmenu(string title, IReadOnlyList<DeskbarMenuEntry> entries)
+    {
+        var menu = new System.Windows.Controls.ContextMenu
+        {
+            Background = new SolidColorBrush(Color.FromRgb(220, 220, 220)),
+            BorderBrush = Brushes.Black,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(1),
+            Placement = PlacementMode.Right,
+            PlacementTarget = _menuPopup.Child,
+            HasDropShadow = true
+        };
+        foreach (var entry in entries)
+            menu.Items.Add(CreateMenuItem(entry));
+        if (entries.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "(Empty)", IsEnabled = false });
+        }
+        menu.IsOpen = true;
+    }
+
+    private static MenuItem CreateMenuItem(DeskbarMenuEntry entry)
+    {
+        var item = new MenuItem { Header = entry.Name };
+        if (entry.Children.Count > 0)
+        {
+            foreach (var child in entry.Children)
+                item.Items.Add(CreateMenuItem(child));
+        }
+        else if (!string.IsNullOrWhiteSpace(entry.Path))
+        {
+            item.Click += (_, _) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(entry.Path) { UseShellExecute = true });
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Could not open {entry.Name}.\\n\\n{ex.Message}", "Deskbar", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+        }
+        return item;
     }
 
     private static void AddSeparator(Panel panel)

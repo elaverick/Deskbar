@@ -201,7 +201,7 @@ public sealed class DeskbarWindow : Window
 
     private static void AddMenuItem(Panel panel, string title, Action action, bool hasSubmenu = false)
     {
-        var grid = new Grid { Height = 19, Background = Brushes.Transparent };
+        var grid = new Grid { Height = 17, Background = Brushes.Transparent };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         var label = new TextBlock
@@ -243,7 +243,7 @@ public sealed class DeskbarWindow : Window
         else
         {
             _menuPopup.HorizontalOffset = -MenuWidth;
-            _menuPopup.VerticalOffset = 0;
+            _menuPopup.VerticalOffset = -22;
             _menuPopup.IsOpen = true;
         }
     }

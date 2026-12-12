@@ -1,0 +1,11 @@
+<Application x:Class="Deskbar.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+  <Application.Resources>
+    <SolidColorBrush x:Key="DeskbarFace" Color="#FFD8D8D8"/>
+    <SolidColorBrush x:Key="DeskbarLight" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="DeskbarDark" Color="#FF6B6B6B"/>
+    <SolidColorBrush x:Key="DeskbarInk" Color="#FF101010"/>
+  </Application.Resources>
+</Application>

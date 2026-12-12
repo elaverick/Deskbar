@@ -1,95 +1,272 @@
 using ManagedShell;
-using ManagedShell.AppBar;
 using ManagedShell.WindowsTasks;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Deskbar;
 
-/// <summary>BeOS R5-inspired Deskbar. ManagedShell provides AppBar and shell tracking.</summary>
-public sealed class DeskbarWindow : AppBarWindow
+/// <summary>
+/// Compact, DPI-aware BeOS R5-inspired Deskbar. ManagedShell supplies live
+/// window tracking and notification-area integration; WPF supplies the layout.
+/// </summary>
+public sealed class DeskbarWindow : Window
 {
+    private const double DeskbarWidth = 120;
+    private const double DeskbarHeight = 151;
+    private const double MenuWidth = 148;
+
     private readonly ShellManager _shell;
     private readonly StackPanel _applicationPanel = new() { Orientation = Orientation.Vertical };
-    private readonly TextBlock _clock = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
-    private readonly TextBlock _date = new() { FontSize = 10, TextAlignment = TextAlignment.Center, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _clock = new() { FontSize = 10, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Popup _menuPopup = new() { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.RelativePoint };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private Button? _menuButton;
     private bool _dateVisible;
     private bool _isDisposed;
 
     public DeskbarWindow(ShellManager shell)
-        : base(shell.AppBarManager, shell.ExplorerHelper, shell.FullScreenHelper, AppBarScreen.FromPrimaryScreen(), AppBarEdge.Right, AppBarMode.Normal, 220)
     {
         _shell = shell;
-        Width = 220;
-        MinWidth = 170;
-        MaxWidth = 300;
+        Width = DeskbarWidth;
+        Height = DeskbarHeight;
+        MinWidth = DeskbarWidth;
+        MaxWidth = DeskbarWidth;
+        MinHeight = DeskbarHeight;
+        MaxHeight = DeskbarHeight;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
         ShowActivated = false;
-        Content = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(210,210,210)), LastChildFill = true };
-        var root = (DockPanel)Content;
-        var header = BuildHeader(); DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
-        var status = BuildStatus(); DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
-        var grip = BuildGrip(); DockPanel.SetDock(grip, Dock.Bottom); root.Children.Add(grip);
-        root.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = _applicationPanel, Background = new SolidColorBrush(Color.FromRgb(218,218,218)) });
+        Topmost = true;
+        Background = new SolidColorBrush(Color.FromRgb(205, 205, 205));
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+
+        var workArea = SystemParameters.WorkArea;
+        Left = workArea.Right - DeskbarWidth;
+        Top = workArea.Top;
+
+        var outer = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(205, 205, 205)),
+            BorderBrush = Brushes.Black,
+            BorderThickness = new Thickness(1),
+            SnapsToDevicePixels = true
+        };
+        var layout = new DockPanel { LastChildFill = true };
+        outer.Child = layout;
+        Content = outer;
+
+        var header = BuildHeader();
+        DockPanel.SetDock(header, Dock.Top);
+        layout.Children.Add(header);
+
+        var status = BuildStatus();
+        DockPanel.SetDock(status, Dock.Top);
+        layout.Children.Add(status);
+
+        var roster = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(218, 218, 218)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(130, 130, 130)),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = _applicationPanel
+            }
+        };
+        layout.Children.Add(roster);
+
+        _menuPopup.Child = BuildLauncherMenu();
+        _menuPopup.PlacementTarget = this;
+
         RefreshApplications();
-        shell.Tasks.GroupedWindows.CollectionChanged += OnWindowsChanged;
-        _timer.Tick += (_, _) => UpdateClock(); _timer.Start(); UpdateClock();
+        _shell.Tasks.GroupedWindows.CollectionChanged += OnWindowsChanged;
+        _timer.Tick += (_, _) => UpdateClock();
+        _timer.Start();
+        UpdateClock();
+
+        SourceInitialized += (_, _) =>
+        {
+            // Re-evaluate placement after WPF has applied the monitor DPI.
+            var area = SystemParameters.WorkArea;
+            Left = area.Right - Width;
+            Top = area.Top;
+        };
     }
 
     private UIElement BuildHeader()
     {
-        var header = new Border { Background = new LinearGradientBrush(Color.FromRgb(245,245,245), Color.FromRgb(178,178,178), 90), BorderBrush = Brushes.Black, BorderThickness = new Thickness(1), Padding = new Thickness(5) };
-        var row = new DockPanel();
-        var be = new Button { Content = new TextBlock { Text = "Be", FontWeight = FontWeights.Bold, FontSize = 18 }, Padding = new Thickness(8,3,8,3), Background = new LinearGradientBrush(Colors.White, Color.FromRgb(190,190,190), 90), BorderBrush = Brushes.Gray, ToolTip = "Be Menu" };
-        be.Click += (_, _) => ToggleMenu(); row.Children.Add(be);
-        row.Children.Add(new TextBlock { Text = "Deskbar", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,0,0) });
-        header.Child = row; return header;
+        var strip = new Border
+        {
+            Height = 22,
+            Background = new LinearGradientBrush(Color.FromRgb(245, 245, 245), Color.FromRgb(165, 165, 165), 90),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(90, 90, 90)),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(3, 1, 3, 1)
+        };
+
+        _menuButton = new Button
+        {
+            Content = new TextBlock { Text = "Deskbar", FontSize = 10, FontWeight = FontWeights.Bold, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(5, 0, 5, 0),
+            Background = new LinearGradientBrush(Color.FromRgb(230, 230, 230), Color.FromRgb(185, 185, 185), 90),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(110, 110, 110)),
+            BorderThickness = new Thickness(1),
+            Focusable = false,
+            ToolTip = "Deskbar menu"
+        };
+        _menuButton.Click += (_, _) => ToggleMenu();
+        strip.Child = _menuButton;
+        return strip;
     }
 
     private UIElement BuildStatus()
     {
-        var panel = new Border { Background = new LinearGradientBrush(Color.FromRgb(110,110,110), Color.FromRgb(75,75,75), 90), Padding = new Thickness(5), BorderThickness = new Thickness(1,1,1,0), BorderBrush = Brushes.Black };
-        var stack = new StackPanel(); stack.Children.Add(_clock); stack.Children.Add(_date); _clock.Foreground = Brushes.White; _date.Foreground = Brushes.White;
-        var tray = new ItemsControl { Margin = new Thickness(0,5,0,0), ItemsSource = _shell.NotificationArea?.PinnedIcons };
-        tray.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(WrapPanel)));
-        var image = new FrameworkElementFactory(typeof(Image)); image.SetValue(FrameworkElement.WidthProperty,16d); image.SetValue(FrameworkElement.HeightProperty,16d); image.SetBinding(Image.SourceProperty,new Binding("Icon"));
-        var button = new FrameworkElementFactory(typeof(Button)); button.SetValue(Button.PaddingProperty,new Thickness(3)); button.SetValue(Button.MarginProperty,new Thickness(1)); button.SetValue(Button.ToolTipProperty,new Binding("Title")); button.AppendChild(image);
-        tray.ItemTemplate = new DataTemplate { VisualTree = button }; stack.Children.Add(tray); panel.Child = stack;
-        panel.MouseLeftButtonUp += (_, _) => { _dateVisible = !_dateVisible; UpdateClock(); };
-        return panel;
+        var status = new Border
+        {
+            Height = 40,
+            Background = new LinearGradientBrush(Color.FromRgb(232, 232, 232), Color.FromRgb(190, 190, 190), 90),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(125, 125, 125)),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(3, 2, 4, 2)
+        };
+
+        var row = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(_clock, Dock.Right);
+        _clock.Margin = new Thickness(2, 0, 0, 0);
+        _clock.Foreground = Brushes.Black;
+        row.Children.Add(_clock);
+
+        var tray = new ItemsControl
+        {
+            ItemsSource = _shell.NotificationArea?.PinnedIcons,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        tray.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))
+        {
+            SetValue = { }
+        });
+        var image = new FrameworkElementFactory(typeof(Image));
+        image.SetValue(FrameworkElement.WidthProperty, 16d);
+        image.SetValue(FrameworkElement.HeightProperty, 16d);
+        image.SetValue(FrameworkElement.MarginProperty, new Thickness(1, 0, 1, 0));
+        image.SetBinding(Image.SourceProperty, new Binding("Icon"));
+        var iconButton = new FrameworkElementFactory(typeof(Button));
+        iconButton.SetValue(Button.PaddingProperty, new Thickness(0));
+        iconButton.SetValue(Button.MarginProperty, new Thickness(0));
+        iconButton.SetValue(Button.BackgroundProperty, Brushes.Transparent);
+        iconButton.SetValue(Button.BorderThicknessProperty, new Thickness(0));
+        iconButton.SetValue(Button.ToolTipProperty, new Binding("Title"));
+        iconButton.AppendChild(image);
+        tray.ItemTemplate = new DataTemplate { VisualTree = iconButton };
+        row.Children.Add(tray);
+        status.Child = row;
+        status.MouseLeftButtonUp += (_, _) => { _dateVisible = !_dateVisible; UpdateClock(); };
+        return status;
     }
 
-    private UIElement BuildGrip()
+    private UIElement BuildLauncherMenu()
     {
-        var grip = new Border { Height = 12, Background = new LinearGradientBrush(Color.FromRgb(235,235,235), Color.FromRgb(160,160,160), 90), BorderBrush = Brushes.Black, BorderThickness = new Thickness(1,1,1,0), Cursor = Cursors.SizeAll, Child = new TextBlock { Text = "••••••••••••", FontSize = 8, TextAlignment = TextAlignment.Center, Foreground = Brushes.DimGray } };
-        grip.MouseLeftButtonDown += (_, e) => { try { DragMove(); } catch (InvalidOperationException) { } e.Handled = true; }; grip.ToolTip = "Drag to move Deskbar"; return grip;
+        var panel = new StackPanel { Width = MenuWidth, Background = new SolidColorBrush(Color.FromRgb(220, 220, 220)) };
+        AddMenuItem(panel, "About BeOS", ShowAbout);
+        AddMenuItem(panel, "Find...", OpenSearch);
+        AddMenuItem(panel, "Hide Replicants", () => { });
+        AddMenuItem(panel, "Configure Be Menu...", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)));
+        AddSeparator(panel);
+        AddMenuItem(panel, "Restart", () => SystemAction("/r"));
+        AddMenuItem(panel, "Shut Down", () => SystemAction("/s"));
+        AddSeparator(panel);
+        AddMenuItem(panel, "Recent Documents", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
+        AddMenuItem(panel, "Recent Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)), true);
+        AddSeparator(panel);
+        AddMenuItem(panel, "Applications", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true);
+        AddMenuItem(panel, "Demos", () => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)), true);
+        AddMenuItem(panel, "Preferences", () => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Start Menu", "Programs")), true);
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(220, 220, 220)),
+            BorderBrush = Brushes.Black,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(1),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, Opacity = 0.35, BlurRadius = 7, ShadowDepth = 3 },
+            Child = panel
+        };
+    }
+
+    private static void AddMenuItem(Panel panel, string title, Action action, bool hasSubmenu = false)
+    {
+        var grid = new Grid { Height = 19, Background = Brushes.Transparent };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        var label = new TextBlock
+        {
+            Text = title,
+            FontSize = 10,
+            Foreground = Brushes.Black,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(13, 0, 2, 0)
+        };
+        grid.Children.Add(label);
+        if (hasSubmenu)
+        {
+            var arrow = new TextBlock { Text = "▶", FontSize = 8, Foreground = Brushes.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(arrow, 1);
+            grid.Children.Add(arrow);
+        }
+        var row = new Border { Child = grid, Background = Brushes.Transparent };
+        row.MouseEnter += (_, _) => row.Background = new SolidColorBrush(Color.FromRgb(175, 195, 220));
+        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+        row.MouseLeftButtonUp += (_, e) => { e.Handled = true; action(); };
+        panel.Children.Add(row);
+    }
+
+    private static void AddSeparator(Panel panel)
+    {
+        panel.Children.Add(new Border
+        {
+            Height = 5,
+            Margin = new Thickness(0, 1, 0, 1),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(145, 145, 145)),
+            BorderThickness = new Thickness(0, 1, 0, 0)
+        });
     }
 
     private void ToggleMenu()
     {
-        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
-        AddMenu(menu,"About Deskbar",ShowAbout); AddMenu(menu,"Find…",OpenSearch);
-        AddMenu(menu,"Show Replicants",() => MessageBox.Show("The BeOS Replicant protocol is specific to BeOS/Haiku and is not provided by Windows or ManagedShell.","Replicants",MessageBoxButton.OK,MessageBoxImage.Information));
-        menu.Items.Add(new Separator());
-        AddMenu(menu,"Recent Documents",() => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
-        AddMenu(menu,"Recent Applications",() => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.Recent)));
-        menu.Items.Add(new Separator());
-        AddMenu(menu,"Applications",() => OpenFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)));
-        AddMenu(menu,"Preferences",() => OpenFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Microsoft","Windows","Start Menu","Programs")));
-        menu.Items.Add(new Separator()); AddMenu(menu,"Restart…",() => SystemAction("/r")); AddMenu(menu,"Shut Down…",() => SystemAction("/s")); menu.IsOpen = true;
+        if (_menuPopup.IsOpen) _menuPopup.IsOpen = false;
+        else
+        {
+            _menuPopup.HorizontalOffset = -MenuWidth + Width;
+            _menuPopup.VerticalOffset = 22;
+            _menuPopup.IsOpen = true;
+        }
     }
 
-    private static void AddMenu(System.Windows.Controls.ContextMenu menu,string title,Action action) { var item=new MenuItem { Header=title }; item.Click += (_,_)=>action(); menu.Items.Add(item); }
+    public void OpenMenuForCapture()
+    {
+        _menuPopup.HorizontalOffset = -MenuWidth + Width;
+        _menuPopup.VerticalOffset = 22;
+        _menuPopup.IsOpen = true;
+    }
 
     private void RefreshApplications()
     {
@@ -98,28 +275,97 @@ public sealed class DeskbarWindow : AppBarWindow
         foreach (var group in _shell.Tasks.GroupedWindows.Groups)
         {
             if (group is not CollectionViewGroup category) continue;
-            var windows=category.Items.OfType<ApplicationWindow>().ToList(); if(windows.Count==0) continue;
-            var title=string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString();
-            var button=new Button { Padding=new Thickness(5,4,5,4), Margin=new Thickness(2,1,2,1), HorizontalContentAlignment=HorizontalAlignment.Left, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Content=new StackPanel { Orientation=Orientation.Horizontal, Children={ new TextBlock { Text="◆", FontSize=12, Margin=new Thickness(2,0,7,0) }, new TextBlock { Text=title, TextTrimming=TextTrimming.CharacterEllipsis } } }, ToolTip=$"{windows.Count} window(s)" };
-            button.Click += (_,_)=>ShowWindowMenu(button,windows); _applicationPanel.Children.Add(button);
+            var windows = category.Items.OfType<ApplicationWindow>().ToList();
+            if (windows.Count == 0) continue;
+            var title = string.IsNullOrWhiteSpace(category.Name?.ToString()) ? windows[0].Title : category.Name.ToString();
+            var row = new Grid { Height = 21, Background = Brushes.Transparent };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var icon = new TextBlock
+            {
+                Text = "▧",
+                FontSize = 13,
+                Foreground = new SolidColorBrush(Color.FromRgb(55, 55, 55)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            row.Children.Add(icon);
+            var name = new TextBlock
+            {
+                Text = title,
+                FontSize = 10,
+                Foreground = Brushes.Black,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(1, 0, 3, 0)
+            };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            var item = new Border
+            {
+                Height = 21,
+                Background = Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(185, 185, 185)),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Child = row
+            };
+            item.MouseEnter += (_, _) => item.Background = new SolidColorBrush(Color.FromRgb(190, 205, 220));
+            item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
+            item.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowWindowMenu(item, windows); };
+            _applicationPanel.Children.Add(item);
         }
-        if(_applicationPanel.Children.Count==0) _applicationPanel.Children.Add(new TextBlock { Text="No running applications", Margin=new Thickness(8), Foreground=Brushes.Gray });
+        if (_applicationPanel.Children.Count == 0)
+            _applicationPanel.Children.Add(new TextBlock { Text = "No running applications", FontSize = 9, Margin = new Thickness(5), Foreground = Brushes.Gray });
     }
 
-    private void ShowWindowMenu(FrameworkElement target,List<ApplicationWindow> windows)
+    private void ShowWindowMenu(FrameworkElement target, List<ApplicationWindow> windows)
     {
-        var menu=new System.Windows.Controls.ContextMenu { PlacementTarget=target, Placement=System.Windows.Controls.Primitives.PlacementMode.Right };
-        foreach(var win in windows) { var item=new MenuItem { Header=win.Title, IsCheckable=true, IsChecked=win.State==ApplicationWindow.WindowState.Active }; item.Click += (_,_)=>win.BringToFront(); menu.Items.Add(item); }
-        menu.Items.Add(new Separator()); var show=new MenuItem { Header="Show all windows" }; show.Click += (_,_)=>windows.ForEach(w=>w.BringToFront()); menu.Items.Add(show);
-        var minimize=new MenuItem { Header="Minimise all windows" }; minimize.Click += (_,_)=>windows.ForEach(w=>w.Minimize()); menu.Items.Add(minimize);
-        var close=new MenuItem { Header="Close all windows" }; close.Click += (_,_)=>windows.ToList().ForEach(w=>w.Close()); menu.Items.Add(close); menu.IsOpen=true;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = target, Placement = PlacementMode.Right };
+        foreach (var win in windows)
+        {
+            var item = new MenuItem { Header = win.Title, IsCheckable = true, IsChecked = win.State == ApplicationWindow.WindowState.Active };
+            item.Click += (_, _) => win.BringToFront();
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var show = new MenuItem { Header = "Show all windows" };
+        show.Click += (_, _) => windows.ForEach(w => w.BringToFront());
+        menu.Items.Add(show);
+        var minimize = new MenuItem { Header = "Minimise all windows" };
+        minimize.Click += (_, _) => windows.ForEach(w => w.Minimize());
+        menu.Items.Add(minimize);
+        var close = new MenuItem { Header = "Close all windows" };
+        close.Click += (_, _) => windows.ToList().ForEach(w => w.Close());
+        menu.Items.Add(close);
+        menu.IsOpen = true;
     }
 
-    private void OnWindowsChanged(object? sender,NotifyCollectionChangedEventArgs e)=>Dispatcher.BeginInvoke(RefreshApplications);
-    private void UpdateClock() { var now=DateTime.Now; _clock.Text=now.ToString("h:mm tt"); _date.Text=now.ToString("ddd, d MMM yyyy"); _clock.Visibility=_dateVisible?Visibility.Collapsed:Visibility.Visible; _date.Visibility=_dateVisible?Visibility.Visible:Visibility.Collapsed; }
-    private static void OpenSearch()=>Process.Start(new ProcessStartInfo("search-ms:") { UseShellExecute = true });
-    private static void OpenFolder(string path) { if(Directory.Exists(path)) Process.Start(new ProcessStartInfo(path){UseShellExecute=true}); }
-    private static void SystemAction(string action) { var verb=action=="/r"?"restart":"shut down"; if(MessageBox.Show($"Are you sure you want to {verb} Windows?","Deskbar",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes) Process.Start(new ProcessStartInfo("shutdown",$"{action} /t 0"){UseShellExecute=false,CreateNoWindow=true}); }
-    private static void ShowAbout()=>MessageBox.Show("Deskbar is a BeOS-inspired application launcher and running-application roster for Windows.\n\nBuilt with ManagedShell.","About Deskbar",MessageBoxButton.OK,MessageBoxImage.Information);
-    protected override void CustomClosing() { if(AllowClose&&!_isDisposed) { _isDisposed=true; _timer.Stop(); _shell.Tasks.GroupedWindows.CollectionChanged-=OnWindowsChanged; } }
+    private void OnWindowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => Dispatcher.BeginInvoke(RefreshApplications);
+
+    private void UpdateClock()
+    {
+        var now = DateTime.Now;
+        _clock.Text = _dateVisible ? now.ToString("ddd, d MMM") : now.ToString("h:mm tt");
+    }
+
+    private static void OpenSearch() => Process.Start(new ProcessStartInfo("search-ms:") { UseShellExecute = true });
+    private static void OpenFolder(string path) { if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+    private static void SystemAction(string action)
+    {
+        var verb = action == "/r" ? "restart" : "shut down";
+        if (MessageBox.Show($"Are you sure you want to {verb} Windows?", "Deskbar", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            Process.Start(new ProcessStartInfo("shutdown", $"{action} /t 0") { UseShellExecute = false, CreateNoWindow = true });
+    }
+    private static void ShowAbout() => MessageBox.Show("Deskbar is a BeOS-inspired application launcher and running-application roster for Windows.\n\nBuilt with ManagedShell.", "About Deskbar", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (!_isDisposed)
+        {
+            _isDisposed = true;
+            _timer.Stop();
+            _shell.Tasks.GroupedWindows.CollectionChanged -= OnWindowsChanged;
+        }
+        base.OnClosed(e);
+    }
 }

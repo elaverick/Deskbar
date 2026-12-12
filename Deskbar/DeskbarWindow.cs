@@ -74,7 +74,7 @@ public sealed class DeskbarWindow : AppBarWindow
 
     private void ToggleMenu()
     {
-        var menu = new ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = this, Placement = System.Windows.Controls.Primitives.PlacementMode.Left };
         AddMenu(menu,"About Deskbar",ShowAbout); AddMenu(menu,"Find…",OpenSearch);
         AddMenu(menu,"Show Replicants",() => MessageBox.Show("The BeOS Replicant protocol is specific to BeOS/Haiku and is not provided by Windows or ManagedShell.","Replicants",MessageBoxButton.OK,MessageBoxImage.Information));
         menu.Items.Add(new Separator());

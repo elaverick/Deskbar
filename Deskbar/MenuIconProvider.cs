@@ -66,21 +66,241 @@ internal static class MenuIconProvider
     public static ImageSource? GetIcon(DeskbarMenuEntry entry)
     {
         var isFolder = entry.IsFolder || entry.Children.Count > 0;
-        var cacheKey = isFolder
-            ? "folder:" + (entry.IconPath ?? string.Empty)
-            : "shortcut:" + (entry.Path ?? string.Empty);
+        var cacheKey = string.Join("|", entry.TargetType ?? string.Empty,
+            entry.Name ?? string.Empty, entry.Path ?? string.Empty,
+            entry.IconPath ?? string.Empty, isFolder ? "folder" : "item");
 
         if (Cache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        var icon = isFolder
-            ? GetFolderIcon(entry.IconPath)
-            : GetShortcutIcon(entry.Path);
+        ImageSource? icon;
+        switch (entry.TargetType)
+        {
+            case "settings-category":
+                icon = GetSettingsCategoryIcon(entry.Name);
+                break;
+            case "settings":
+                icon = GetSettingsPageIcon(entry.Path);
+                break;
+            case "control-panel":
+                icon = GetControlPanelAppletIcon(entry);
+                break;
+            default:
+                icon = isFolder
+                    ? GetFolderIcon(entry.IconPath)
+                    : GetShortcutIcon(entry.Path);
+                break;
+        }
 
         if (icon is not null)
             Cache[cacheKey] = icon;
 
         return icon;
+    }
+
+    private static BitmapSource? GetSettingsCategoryIcon(string name)
+    {
+        var iconId = name.ToLowerInvariant() switch
+        {
+            "system settings" or "personalisation" => 94, // SIID_DESKTOPPC
+            "devices" => 99,                              // SIID_DEVICECELLPHONE
+            "network" => 104,                             // SIID_INTERNET
+            "apps" => 82,                                 // SIID_SOFTWARE
+            "accounts" => 96,                             // SIID_USERS
+            "time & language" => 13,                      // SIID_WORLD
+            "privacy & security" => 77,                   // SIID_SHIELD
+            "windows update" => 82,                       // SIID_SOFTWARE
+            "control panel" => 106,                       // SIID_SETTINGS
+            _ => 106
+        };
+
+        return GetStockIcon((uint)iconId);
+    }
+
+    private static BitmapSource? GetSettingsPageIcon(string? settingsUri)
+    {
+        var uri = settingsUri ?? string.Empty;
+        var iconId = uri.ToLowerInvariant() switch
+        {
+            var value when value.Contains("windowsdefender") => 77, // SIID_SHIELD
+            var value when value.Contains("privacy-location") || value.Contains("regionlanguage") => 13, // SIID_WORLD
+            var value when value.Contains("webcam") || value.Contains("camera") => 100, // SIID_DEVICECAMERA
+            var value when value.Contains("microphone") || value.Contains("sound") => 102, // SIID_DEVICEAUDIOPLAYER
+            var value when value.Contains("printers") => 16, // SIID_PRINTER
+            var value when value.Contains("network-wifi") || value.Contains("network-ethernet") => 103, // SIID_NETWORKCONNECT
+            var value when value.Contains("network") => 104, // SIID_INTERNET
+            var value when value.Contains("bluetooth") => 99, // SIID_DEVICECELLPHONE
+            var value when value.Contains("mouse") || value.Contains("touchpad") ||
+                           value.Contains("typing") || value.Contains("pen") => 81, // SIID_KEY
+            var value when value.Contains("signinoptions") => 47, // SIID_LOCK
+            var value when value.Contains("yourinfo") || value.Contains("otherusers") ||
+                           value.Contains("emailandaccounts") || value.Contains("workplace") => 96, // SIID_USERS
+            var value when value.Contains("appsfeatures") || value.Contains("optionalfeatures") ||
+                           value.Contains("fonts") || value.Contains("windowsupdate") => 82, // SIID_SOFTWARE
+            var value when value.Contains("defaultapps") || value.Contains("startupapps") => 2, // SIID_APPLICATION
+            var value when value.Contains("lockscreen") => 47, // SIID_LOCK
+            var value when value.Contains("dateandtime") || value.Contains("notifications") ||
+                           value.Contains("quiethours") => 79, // SIID_INFO
+            var value when value.Contains("storage") || value.Contains("powersleep") => 8, // SIID_DRIVEFIXED
+            var value when value.Contains("clipboard") => 1, // SIID_DOCASSOC
+            var value when value.Contains("remotedesktop") => 15, // SIID_SERVER
+            var value when value.Contains("about") || value.Contains("display") ||
+                           value.Contains("multitasking") || value.Contains("personalization") ||
+                           value.Contains("themes") || value.Contains("background") ||
+                           value.Contains("colors") || value.Contains("taskbar") ||
+                           value.Contains("start") => 94, // SIID_DESKTOPPC
+            _ => 106 // SIID_SETTINGS
+        };
+
+        return GetStockIcon((uint)iconId) ?? GetStockIcon(106);
+    }
+
+    private static BitmapSource? GetControlPanelAppletIcon(DeskbarMenuEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.Path))
+        {
+            var appletName = entry.Path.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            var appletPath = Path.Combine(Environment.SystemDirectory, appletName);
+            var icon = ExtractControlPanelAppletIcon(appletPath, entry.Name);
+            if (icon is not null)
+                return icon;
+        }
+
+        return GetControlPanelFallbackIcon(entry.Name);
+    }
+
+    private static BitmapSource? GetControlPanelFallbackIcon(string name)
+    {
+        var value = name.ToLowerInvariant();
+        var iconId =
+            value.Contains("mouse") || value.Contains("keyboard") ? 81 :
+            value.Contains("network") || value.Contains("internet") ? 104 :
+            value.Contains("printer") ? 16 :
+            value.Contains("date") || value.Contains("time") ? 79 :
+            value.Contains("display") || value.Contains("system") ? 94 :
+            value.Contains("sound") ? 102 :
+            value.Contains("power") ? 8 :
+            value.Contains("region") ? 13 :
+            value.Contains("font") || value.Contains("program") ? 82 :
+            value.Contains("firewall") || value.Contains("security") ? 77 :
+            106;
+
+        return GetStockIcon((uint)iconId) ?? GetStockIcon(106);
+    }
+
+    private static BitmapSource? ExtractControlPanelAppletIcon(string appletPath, string entryName)
+    {
+        if (!File.Exists(appletPath))
+            return null;
+
+        IntPtr module = IntPtr.Zero;
+        var appletData = new List<(int Index, IntPtr Data)>();
+        CplAppletProc? applet = null;
+        var initialized = false;
+
+        try
+        {
+            module = LoadLibrary(appletPath);
+            if (module == IntPtr.Zero)
+                return null;
+
+            var procedure = GetProcAddress(module, "CPlApplet");
+            if (procedure == IntPtr.Zero)
+                return null;
+
+            applet = Marshal.GetDelegateForFunctionPointer<CplAppletProc>(procedure);
+            initialized = applet(IntPtr.Zero, CplInit, IntPtr.Zero, IntPtr.Zero) != IntPtr.Zero;
+            if (!initialized)
+                return null;
+
+            var countValue = applet(IntPtr.Zero, CplGetCount, IntPtr.Zero, IntPtr.Zero).ToInt64();
+            var count = (int)Math.Clamp(countValue, 0, 64);
+            if (count == 0)
+                return null;
+
+            var wantedName = NormalizeAppletName(entryName);
+            var candidates = new List<(int IconResource, IntPtr Data, string Name)>();
+
+            for (var index = 0; index < count; index++)
+            {
+                var buffer = Marshal.AllocHGlobal(Marshal.SizeOf<ControlPanelInfo>());
+                try
+                {
+                    Marshal.StructureToPtr(new ControlPanelInfo(), buffer, false);
+                    applet(IntPtr.Zero, CplInquire, new IntPtr(index), buffer);
+                    var info = Marshal.PtrToStructure<ControlPanelInfo>(buffer);
+                    var resourceName = LoadResourceString(module, info.NameResource);
+                    candidates.Add((info.IconResource, info.Data, resourceName));
+                    appletData.Add((index, info.Data));
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+
+            var selected = candidates.FirstOrDefault(candidate =>
+            {
+                if (candidate.IconResource <= 0)
+                    return false;
+
+                var candidateName = NormalizeAppletName(candidate.Name);
+                return candidateName.Length > 0 &&
+                       (candidateName == wantedName ||
+                        candidateName.Contains(wantedName, StringComparison.Ordinal) ||
+                        wantedName.Contains(candidateName, StringComparison.Ordinal));
+            });
+
+            if (selected.IconResource <= 0)
+                selected = candidates.FirstOrDefault(candidate => candidate.IconResource > 0);
+
+            if (selected.IconResource <= 0)
+                return null;
+
+            var iconHandle = LoadImage(module, new IntPtr(selected.IconResource),
+                ImageIcon, 16, 16, 0);
+            if (iconHandle == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                return CreateBitmapSource(iconHandle);
+            }
+            finally
+            {
+                DestroyIcon(iconHandle);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (initialized && applet is not null)
+            {
+                foreach (var item in appletData)
+                    applet(IntPtr.Zero, CplStop, new IntPtr(item.Index), item.Data);
+
+                applet(IntPtr.Zero, CplExit, IntPtr.Zero, IntPtr.Zero);
+            }
+
+            if (module != IntPtr.Zero)
+                FreeLibrary(module);
+        }
+    }
+
+    private static string NormalizeAppletName(string? value) =>
+        new((value ?? string.Empty).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    private static string LoadResourceString(IntPtr module, int resourceId)
+    {
+        if (resourceId <= 0)
+            return string.Empty;
+
+        var buffer = new StringBuilder(256);
+        var length = LoadString(module, (uint)resourceId, buffer, buffer.Capacity);
+        return length > 0 ? buffer.ToString() : string.Empty;
     }
 
     private static BitmapSource? GetFolderIcon(string? folderPath)
@@ -324,6 +544,41 @@ internal static class MenuIconProvider
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetStockIconInfo", PreserveSig = true)]
     private static extern int SHGetStockIconInfo(uint stockIconId, uint flags, ref ShellStockIconInfo iconInfo);
+
+    private const uint CplInit = 1;
+    private const uint CplGetCount = 2;
+    private const uint CplInquire = 3;
+    private const uint CplStop = 6;
+    private const uint CplExit = 7;
+    private const uint ImageIcon = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ControlPanelInfo
+    {
+        public int IconResource;
+        public int NameResource;
+        public int InfoResource;
+        public IntPtr Data;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate IntPtr CplAppletProc(IntPtr window, uint message, IntPtr parameter1, IntPtr parameter2);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibrary(string fileName);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern IntPtr GetProcAddress(IntPtr module, string procedureName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FreeLibrary(IntPtr module);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadImageW", SetLastError = true)]
+    private static extern IntPtr LoadImage(IntPtr instance, IntPtr name, uint type, int width, int height, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadStringW", SetLastError = true)]
+    private static extern int LoadString(IntPtr instance, uint identifier, StringBuilder buffer, int bufferMax);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

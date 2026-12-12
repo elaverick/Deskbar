@@ -117,7 +117,7 @@ public sealed class DeskbarWindow : AppBarWindow
 
     private void OnWindowsChanged(object? sender,NotifyCollectionChangedEventArgs e)=>Dispatcher.BeginInvoke(RefreshApplications);
     private void UpdateClock() { var now=DateTime.Now; _clock.Text=now.ToString("h:mm tt"); _date.Text=now.ToString("ddd, d MMM yyyy"); _clock.Visibility=_dateVisible?Visibility.Collapsed:Visibility.Visible; _date.Visibility=_dateVisible?Visibility.Visible:Visibility.Collapsed; }
-    private static void OpenSearch()=>Process.Start(new ProcessStartInfo("search-ms:",UseShellExecute:true));
+    private static void OpenSearch()=>Process.Start(new ProcessStartInfo("search-ms:") { UseShellExecute = true });
     private static void OpenFolder(string path) { if(Directory.Exists(path)) Process.Start(new ProcessStartInfo(path){UseShellExecute=true}); }
     private static void SystemAction(string action) { var verb=action=="/r"?"restart":"shut down"; if(MessageBox.Show($"Are you sure you want to {verb} Windows?","Deskbar",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes) Process.Start(new ProcessStartInfo("shutdown",$"{action} /t 0"){UseShellExecute=false,CreateNoWindow=true}); }
     private static void ShowAbout()=>MessageBox.Show("Deskbar is a BeOS-inspired application launcher and running-application roster for Windows.\n\nBuilt with ManagedShell.","About Deskbar",MessageBoxButton.OK,MessageBoxImage.Information);
